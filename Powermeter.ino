@@ -14,9 +14,6 @@
 #include "ble_communication.h"
 #include "power_measurement.h"
 
-uint16_t crankRevolutions = 0;
-uint16_t lastCrankTimestamp = 0;
-
 const uint32_t BLE_INTERVAL_MS   = 250;   // 4Hz
 unsigned long lastBleMs = 0;
 
@@ -47,8 +44,4 @@ void loop() {
         updateCyclingPowerMeasurementCharacteristic(powerFiltered, crankRevolutions, lastCrankTimestamp);
     }
 
-}
-
-uint16_t getCrankTimestamp1024() {
-    return (uint16_t)(micros() / 1000000.0f * 1024.0f);
 }

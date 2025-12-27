@@ -26,6 +26,10 @@ float powerSum         = 0.0f;
 float powerInstant     = 0.0f;
 float powerFiltered    = 0.0f;
 
+// -------- Cadence variables --------
+uint16_t crankRevolutions = 0;
+uint16_t lastCrankTimestamp = 0;
+
 // Hardware configuration
 const int DATA_PIN = 2;
 const int CLOCK_PIN = 3;
@@ -51,6 +55,7 @@ void step() {
 
     float omega = readAngularVelocity();
     updateForce();
+    updateCadence(omega);
     float F = getForceAtTime(now);
     float torque = F * CRANK_LENGTH_M;
     powerInstant = torque * omega;
@@ -94,6 +99,23 @@ void updateForce() {
     t_next = now;
 }
 
+void updateCadence(float omega) {
+    static float crankAngle = 0.0f;
+
+    crankAngle += omega * LOOP_DT_S;
+    if (crankAngle >= 2 * PI) crankAngle -= 2 * PI;
+    if (crankAngle < 0)       crankAngle += 2 * PI;
+
+    static float lastAngle = 0.0f;
+    bool revolutionDetected = false;
+    if (lastAngle > 5.0f && crankAngle < 5.0f) {
+        crankRevolutions++;
+        lastCrankTimestamp = getCrankTimestamp();
+    }
+
+    lastAngle = crankAngle;
+}
+
 float getForceAtTime(uint32_t now) {
     if (!forceInitialized) {
         return 0.0f;
@@ -132,4 +154,9 @@ void addPowerSample(float power) {
         if (count == 0) count = 1;
         powerFiltered = powerSum / count;
     }
+}
+
+
+uint16_t getCrankTimestamp() {
+    return (uint16_t)(micros() / 1000000.0f * 1024.0f);
 }
