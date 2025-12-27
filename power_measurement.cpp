@@ -1,0 +1,142 @@
+#include "power_measurement.h"
+
+const float CRANK_LENGTH_M = 0.175f; // 175 mm
+
+// Timing constants
+const float LOOP_DT_S      = 0.01f;   // 100 Hz → 10 ms
+const uint32_t LOOP_DT_MS  = 10;
+
+const uint32_t POWER_WINDOW_MS   = 500;   // 0.5s
+const int      POWER_WINDOW_SIZE = POWER_WINDOW_MS / LOOP_DT_MS; // 500 / 10 = 50 Samples
+
+uint32_t lastLoopMs    = 0;
+
+// -------- Force measurement variables --------
+float F_prev = 0.0f;
+float F_next = 0.0f;
+uint32_t t_prev = 0;
+uint32_t t_next = 0;
+bool forceInitialized = false;
+
+// -------- Power measurement variables --------
+float powerBuffer[POWER_WINDOW_SIZE];
+int   powerIndex       = 0;
+bool  powerBufferFull  = false;
+float powerSum         = 0.0f;
+float powerInstant     = 0.0f;
+float powerFiltered    = 0.0f;
+
+// Hardware configuration
+const int DATA_PIN = 2;
+const int CLOCK_PIN = 3;
+HX711 hx711;
+
+void setupPowerMeasurement() {
+    hx711.begin(DATA_PIN, CLOCK_PIN);
+    // hx711.set_rate_80SPS(); HARDWARE change needed
+    hx711.set_gain(HX711_CHANNEL_A_GAIN_128);
+    IMU.begin();
+}
+
+void loopPowerMeasurement() {
+    uint32_t now = millis();
+    if (now - lastLoopMs >= LOOP_DT_MS) {
+        lastLoopMs += LOOP_DT_MS;
+        step();
+    }
+}
+
+void step() {
+    uint32_t now = millis();
+
+    float omega = readAngularVelocity();
+    updateForce();
+    float F = getForceAtTime(now);
+    float torque = F * CRANK_LENGTH_M;
+    powerInstant = torque * omega;
+    addPowerSample(powerInstant);
+    /* 
+    const uint32_t BLE_INTERVAL_MS   = 250;   // 4Hz
+    if (now - lastBleMs >= BLE_INTERVAL_MS) {
+        lastBleMs = now;
+        sendBlePowerMeasurement(powerFiltered);
+    }
+    */
+}
+
+float readAngularVelocity() {
+    float gx, gy, gz;
+    if (IMU.gyroscopeAvailable()) {
+        IMU.readGyroscope(gx, gy, gz);
+        float omega_deg = gz;
+        return omega_deg * PI / 180.0f;
+    }
+    return 0.0f;
+}
+
+void updateForce() {
+    if (!hx711.is_ready()) {
+        return;
+    }
+
+    long raw = hx711.read();
+    float F_newton = raw; // * FORCE_SCALE;  
+    // FORCE_SCALE = deine Kalibrierung (N pro Count)
+
+    uint32_t now = millis();
+
+    if (!forceInitialized) {
+        F_prev = F_newton;
+        F_next = F_newton;
+        t_prev = now;
+        t_next = now;
+        forceInitialized = true;
+        return;
+    }
+
+    F_prev = F_next;
+    t_prev = t_next;
+
+    F_next = F_newton;
+    t_next = now;
+}
+
+float getForceAtTime(uint32_t now) {
+    if (!forceInitialized) {
+        return 0.0f;
+    }
+
+    if (t_next == t_prev) {
+        return F_next;
+    } else if (now <= t_prev) {
+        return F_prev;
+    } else if (now >= t_next) {
+        return F_next;
+    }
+
+    float alpha = (float)(now - t_prev) / (float)(t_next - t_prev);
+    return F_prev + alpha * (F_next - F_prev);
+}
+
+void addPowerSample(float power) {
+    if (powerBufferFull) {
+        powerSum -= powerBuffer[powerIndex];
+    }
+
+    powerBuffer[powerIndex] = power;
+    powerSum += power;
+
+    powerIndex++;
+    if (powerIndex >= POWER_WINDOW_SIZE) {
+        powerIndex = 0;
+        powerBufferFull = true;
+    }
+
+    if (powerBufferFull) {
+        powerFiltered = powerSum / POWER_WINDOW_SIZE;
+    } else {
+        int count = powerIndex;
+        if (count == 0) count = 1;
+        powerFiltered = powerSum / count;
+    }
+}
