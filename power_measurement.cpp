@@ -55,13 +55,6 @@ void step() {
     float torque = F * CRANK_LENGTH_M;
     powerInstant = torque * omega;
     addPowerSample(powerInstant);
-    /* 
-    const uint32_t BLE_INTERVAL_MS   = 250;   // 4Hz
-    if (now - lastBleMs >= BLE_INTERVAL_MS) {
-        lastBleMs = now;
-        sendBlePowerMeasurement(powerFiltered);
-    }
-    */
 }
 
 float readAngularVelocity() {
