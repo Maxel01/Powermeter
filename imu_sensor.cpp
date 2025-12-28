@@ -52,16 +52,11 @@ int8_t ImuSensor::configure_sensor(struct bmi2_dev *dev) {
     if (rslt != BMI2_OK)
         return rslt;
 
-    rslt = bmi2_set_sensor_config(sens_cfg, 2, dev);
-    if (rslt != BMI2_OK)
+    rslt = bmi270_set_sensor_config(sens_cfg, 2, dev);
+    if (rslt != BMI2_OK) 
         return rslt;
 
-    rslt = bmi270_sensor_enable(sens_list, 3, dev);
-    if (rslt != BMI2_OK)
-        return rslt;
-
-    // Any-motion auf INT1 oder INT2 legen
-    rslt = bmi2_map_feat_int(BMI2_NO_MOTION, BMI2_INT1, dev);
+    rslt = bmi270_sensor_enable(sens_list, 2, dev);
     if (rslt != BMI2_OK)
         return rslt;
 

@@ -22,10 +22,12 @@ void imuInterrupt() {
     int8_t rslt = bmi2_get_int_status(&status, IMU.dev);
 
     if (status & BMI2_ANY_MOT_INT_MASK) {
-        Serial.println("Got any motion event!");
+        Serial.print(status);
+        Serial.println(" Got any motion event!");
     }
     if (status & BMI2_NO_MOT_INT_MASK) {
-        Serial.println("Got no motion event!");
+        Serial.print(status);
+        Serial.println(" Got no motion event!");
     }
 
 }

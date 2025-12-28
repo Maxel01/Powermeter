@@ -60,6 +60,7 @@ void step() {
     float torque = F * CRANK_LENGTH_M;
     powerInstant = torque * omega;
     addPowerSample(powerInstant);
+    //Serial.println();
 }
 
 float readAngularVelocity() {
@@ -67,8 +68,13 @@ float readAngularVelocity() {
     if (IMU.gyroscopeAvailable()) {
         IMU.readGyroscope(gx, gy, gz);
         float omega_deg = gz;
+        /*Serial.print("1 ");
+        Serial.print(omega_deg);
+        Serial.println("");*/
         return omega_deg * PI / 180.0f;
     }
+    
+    //Serial.println("0 0");
     return 0.0f;
 }
 
@@ -105,6 +111,9 @@ void updateCadence(float omega) {
     crankAngle += omega * LOOP_DT_S;
     if (crankAngle >= 2 * PI) crankAngle -= 2 * PI;
     if (crankAngle < 0)       crankAngle += 2 * PI;
+
+    //Serial.print(crankAngle);
+    //Serial.print(" ");
 
     static float lastAngle = 0.0f;
     bool revolutionDetected = false;
