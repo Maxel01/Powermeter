@@ -17,3 +17,4 @@ void updateCadence(float omega);
 float getForceAtTime(uint32_t now);
 void addPowerSample(float p);
 uint16_t getCrankTimestamp();
+void disablePowerMeasurement();

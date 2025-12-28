@@ -9,30 +9,30 @@
 
 #include <Arduino.h>
 #include <ArduinoBLE.h>
-#include "imu_sensor.h"
 
+#include "imu_sensor.h"
 #include "ble_communication.h"
 #include "power_measurement.h"
+#include "state_management.h"
 
 const uint32_t BLE_INTERVAL_MS   = 250;   // 4Hz
 unsigned long lastBleMs = 0;
 
-void imuInterrupt() {
-    uint16_t status = 0;
-    int8_t rslt = bmi2_get_int_status(&status, IMU.dev);
+void setup() {
+    Serial.begin(115200);
+    while (!Serial && millis() < 2000);
+    Serial.println("Powermeter starting...");
 
-    if (status & BMI2_ANY_MOT_INT_MASK) {
-        Serial.print(status);
-        Serial.println(" Got any motion event!");
-    }
-    if (status & BMI2_NO_MOT_INT_MASK) {
-        Serial.print(status);
-        Serial.println(" Got no motion event!");
-    }
-
+    enterIdle();
 }
 
-void setup() {
+void loop() {
+    Serial.print("Current State: ");
+    Serial.println(toString(state));
+    delay(1000);
+}
+
+/*void setup() {
     Serial.begin(115200);
     while (!Serial && millis() < 2000);
     Serial.println("Powermeter starting...");
@@ -61,4 +61,4 @@ void loop() {
         updateCyclingPowerMeasurementCharacteristic(powerFiltered, crankRevolutions, lastCrankTimestamp);
     }
 
-}
+}*/

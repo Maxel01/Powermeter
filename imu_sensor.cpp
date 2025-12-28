@@ -1,10 +1,22 @@
 #include "imu_sensor.h"
 
-
 #define GYRO_RANGE (BMI2_GYR_RANGE_1000)
 #define GYRO_SCALE (1 << GYRO_RANGE)
 
-ImuSensor::ImuSensor(TwoWire& wire) : BoschSensorClass(wire) {}
+void imuInterrupt() {
+    uint16_t status = 0;
+    int8_t rslt = bmi2_get_int_status(&status, imuWakeSystemSensor.dev);
+
+    if (state == PMState::Idle && status & BMI2_ANY_MOT_INT_MASK) {
+        Serial.print(status);
+        Serial.println(" Got any motion event!");
+        enterAdvertising();
+    }
+}
+
+ImuSensor::ImuSensor(enum imu_type type, TwoWire& wire) : BoschSensorClass(wire) {
+    this->type = type;
+}
 
 int ImuSensor::begin(CfgBoshSensor_t cfg) {
     return BoschSensorClass::begin(cfg);
@@ -21,7 +33,6 @@ int ImuSensor::readGyroscope(float& x, float& y, float& z) {
 int8_t ImuSensor::configure_sensor(struct bmi2_dev *dev) {
     this->dev = dev;
     int8_t rslt;
-    uint8_t sens_list[3] = { BMI2_ACCEL, BMI2_GYRO, BMI2_NO_MOTION };
 
     struct bmi2_int_pin_config int_pin_cfg;
     int_pin_cfg.pin_type = BMI2_INT1;
@@ -31,40 +42,89 @@ int8_t ImuSensor::configure_sensor(struct bmi2_dev *dev) {
     int_pin_cfg.pin_cfg[0].output_en = BMI2_INT_OUTPUT_ENABLE;
     int_pin_cfg.pin_cfg[0].input_en = BMI2_INT_INPUT_DISABLE;
 
-    struct bmi2_sens_config sens_cfg[2];
-    sens_cfg[0].type = BMI2_ACCEL;
-    sens_cfg[0].cfg.acc.bwp = BMI2_ACC_OSR2_AVG2;
-    sens_cfg[0].cfg.acc.odr = BMI2_ACC_ODR_100HZ;
-    sens_cfg[0].cfg.acc.filter_perf = BMI2_PERF_OPT_MODE;
-    sens_cfg[0].cfg.acc.range = BMI2_ACC_RANGE_4G;
-    sens_cfg[1].type = BMI2_GYRO;
-    sens_cfg[1].cfg.gyr.filter_perf = BMI2_PERF_OPT_MODE;
-    sens_cfg[1].cfg.gyr.bwp = BMI2_GYR_OSR2_MODE;
-    sens_cfg[1].cfg.gyr.odr = BMI2_GYR_ODR_100HZ;
-    sens_cfg[1].cfg.gyr.range = GYRO_RANGE;
-    sens_cfg[1].cfg.gyr.ois_range = BMI2_GYR_OIS_2000;
+    if (type == IMU_WAKE_SYSTEM) {
+        uint8_t sens_list[2] = { BMI2_ACCEL, BMI2_ANY_MOTION };
 
-    rslt = bmi2_set_int_pin_config(&int_pin_cfg, dev);
-    if (rslt != BMI2_OK)
-        return rslt;
+        struct bmi2_sens_config sens_cfg[2];
+        sens_cfg[0].type = BMI2_ACCEL;
+        sens_cfg[0].cfg.acc.bwp = BMI2_ACC_OSR2_AVG2;
+        sens_cfg[0].cfg.acc.odr = BMI2_ACC_ODR_100HZ;
+        sens_cfg[0].cfg.acc.filter_perf = BMI2_PERF_OPT_MODE;
+        sens_cfg[0].cfg.acc.range = BMI2_ACC_RANGE_4G;
+        sens_cfg[1].type = BMI2_ANY_MOTION;
+        sens_cfg[1].cfg.any_motion.duration = 50; // intervals * 20ms = 1s
+        sens_cfg[1].cfg.any_motion.threshold = 0xAA; // default value = 83mg
+        sens_cfg[1].cfg.any_motion.select_x = 1;
+        sens_cfg[1].cfg.any_motion.select_y = 1;
+        sens_cfg[1].cfg.any_motion.select_z = 1;
 
-    rslt = bmi2_map_data_int(BMI2_DRDY_INT, BMI2_INT1, dev);
-    if (rslt != BMI2_OK)
-        return rslt;
+        struct bmi2_sens_int_config feat_cfg[1];
+        feat_cfg[0].type = BMI2_ANY_MOTION;
+        feat_cfg[0].hw_int_pin = BMI2_INT1;
 
-    rslt = bmi270_set_sensor_config(sens_cfg, 2, dev);
-    if (rslt != BMI2_OK) 
-        return rslt;
+        rslt = bmi2_set_int_pin_config(&int_pin_cfg, dev);
+        if (rslt != BMI2_OK)
+            return rslt;
 
-    rslt = bmi270_sensor_enable(sens_list, 2, dev);
-    if (rslt != BMI2_OK)
-        return rslt;
+        rslt = bmi2_map_data_int(BMI2_DRDY_INT, BMI2_INT1, dev);
+        if (rslt != BMI2_OK)
+            return rslt;
+
+        rslt = bmi270_set_sensor_config(sens_cfg, 2, dev);
+        if (rslt != BMI2_OK) 
+            return rslt;
+
+        rslt = bmi270_sensor_enable(sens_list, 2, dev);
+        if (rslt != BMI2_OK)
+            return rslt;
+
+        rslt = bmi270_map_feat_int(feat_cfg, 1, dev);
+        if (rslt != BMI2_OK)
+            return rslt;
+    } else if (type == IMU_MEASUREMENT) {
+        uint8_t sens_list[1] = { BMI2_GYRO };
+
+        struct bmi2_sens_config sens_cfg[1];
+        sens_cfg[0].type = BMI2_GYRO;
+        sens_cfg[0].cfg.gyr.filter_perf = BMI2_PERF_OPT_MODE;
+        sens_cfg[0].cfg.gyr.bwp = BMI2_GYR_OSR2_MODE;
+        sens_cfg[0].cfg.gyr.odr = BMI2_GYR_ODR_100HZ;
+        sens_cfg[0].cfg.gyr.range = GYRO_RANGE;
+        sens_cfg[0].cfg.gyr.ois_range = BMI2_GYR_OIS_2000;
+
+        rslt = bmi2_set_int_pin_config(&int_pin_cfg, dev);
+        if (rslt != BMI2_OK)
+            return rslt;
+
+        rslt = bmi2_map_data_int(BMI2_DRDY_INT, BMI2_INT1, dev);
+        if (rslt != BMI2_OK)
+            return rslt;
+
+        rslt = bmi270_set_sensor_config(sens_cfg, 1, dev);
+        if (rslt != BMI2_OK) 
+            return rslt;
+
+        rslt = bmi270_sensor_enable(sens_list, 1, dev);
+        if (rslt != BMI2_OK)
+            return rslt;
+    }
 
     return rslt;
 }
 
 #ifdef TARGET_ARDUINO_NANO33BLE
-ImuSensor imuSensor(Wire1);
+ImuSensor imuMeasurementSensor(IMU_MEASUREMENT, Wire1);
+ImuSensor imuWakeSystemSensor(IMU_WAKE_SYSTEM, Wire1);
 #else
-ImuSensor imuSensor(Wire);
+ImuSensor imuMeasurementSensor(IMU_MEASUREMENT, Wire);
+ImuSensor imuWakeSystemSensor(IMU_WAKE_SYSTEM, Wire);
 #endif
+
+void enableAccelAnyMotion() {
+    imuWakeSystemSensor.onInterrupt(imuInterrupt);
+    imuWakeSystemSensor.begin();
+}
+
+void disableAccelAnyMotion() {
+    // TODO
+}

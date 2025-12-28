@@ -40,3 +40,9 @@ void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRe
 
     cyclingPowerMeasurementCharacteristic.writeValue(buf, 8);
 }
+
+void disableBLE() {
+    BLE.stopAdvertise();
+    BLE.end();
+    Serial.println("BLE advertising stopped.");
+}

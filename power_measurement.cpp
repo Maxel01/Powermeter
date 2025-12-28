@@ -169,3 +169,8 @@ void addPowerSample(float power) {
 uint16_t getCrankTimestamp() {
     return (uint16_t)(micros() / 1000000.0f * 1024.0f);
 }
+
+void disablePowerMeasurement() {
+    hx711.power_down();
+    // TODO
+}
