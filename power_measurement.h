@@ -1,6 +1,6 @@
 #pragma once
 #include "HX711.h"
-#include "Arduino_BMI270_BMM150.h"
+#include "imu_sensor.h"
 
 extern float powerInstant;
 extern float powerFiltered;
