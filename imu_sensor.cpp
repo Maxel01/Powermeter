@@ -120,6 +120,14 @@ ImuSensor imuMeasurementSensor(IMU_MEASUREMENT, Wire);
 ImuSensor imuWakeSystemSensor(IMU_WAKE_SYSTEM, Wire);
 #endif
 
+void enableImuMeasurementSensor() {
+    imuMeasurementSensor.begin();
+}
+
+void disableImuMeasurementSensor() {
+    // TODO
+}
+
 void enableAccelAnyMotion() {
     imuWakeSystemSensor.onInterrupt(imuInterrupt);
     imuWakeSystemSensor.begin();

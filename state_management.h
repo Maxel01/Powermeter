@@ -13,5 +13,7 @@ const char* toString(PMState s);
 
 extern PMState state;
 
+void loopState();
 void enterIdle();
 void enterAdvertising();
+void enterMeasuring();

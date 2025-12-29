@@ -8,9 +8,11 @@ BLECharacteristic sensorLocationCharacteristic("2A5D", BLERead, 1);
 
 const uint16_t cyclingPowerMeasurementFlags = (1 << 5); // Crank Revolution Data Present (bit 5) 0x0020
 
-void setupBLE() {
-    if (!BLE.begin()) {
-        Serial.println("Failed to start BLE");
+void enableBLEAdvertising() {
+    int status = BLE.begin();
+    if (!status) {
+        Serial.print("Failed to start BLE: ");
+        Serial.println(status);
         while (1) delay(1000);
     }
 
@@ -41,8 +43,9 @@ void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRe
     cyclingPowerMeasurementCharacteristic.writeValue(buf, 8);
 }
 
-void disableBLE() {
+void disableBLEAdvertising() {
     BLE.stopAdvertise();
-    BLE.end();
+    BLE.disconnect();
+    //BLE.end(); TODO
     Serial.println("BLE advertising stopped.");
 }

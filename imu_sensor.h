@@ -21,6 +21,9 @@ private:
     enum imu_type type;
 };
 
+void enableImuMeasurementSensor();
+void disableImuMeasurementSensor();
+
 void enableAccelAnyMotion();
 void disableAccelAnyMotion();
 

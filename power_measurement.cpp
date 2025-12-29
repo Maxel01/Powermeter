@@ -35,11 +35,13 @@ const int DATA_PIN = 2;
 const int CLOCK_PIN = 3;
 HX711 hx711;
 
-void setupPowerMeasurement() {
+void enablePowerMeasurement() {
+    hx711.power_up();
+    delay(1000);
     hx711.begin(DATA_PIN, CLOCK_PIN);
     // hx711.set_rate_80SPS(); HARDWARE change needed
     hx711.set_gain(HX711_CHANNEL_A_GAIN_128);
-    IMU.begin();
+    enableImuMeasurementSensor();
 }
 
 void loopPowerMeasurement() {

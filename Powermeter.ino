@@ -15,9 +15,6 @@
 #include "power_measurement.h"
 #include "state_management.h"
 
-const uint32_t BLE_INTERVAL_MS   = 250;   // 4Hz
-unsigned long lastBleMs = 0;
-
 void setup() {
     Serial.begin(115200);
     while (!Serial && millis() < 2000);
@@ -27,9 +24,10 @@ void setup() {
 }
 
 void loop() {
-    Serial.print("Current State: ");
-    Serial.println(toString(state));
-    delay(1000);
+    //Serial.print("Current State: ");
+    //Serial.println(toString(state));
+    //delay(1000);
+    loopState();
 }
 
 /*void setup() {

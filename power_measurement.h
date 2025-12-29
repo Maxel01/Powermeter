@@ -8,7 +8,7 @@ extern float powerFiltered;
 extern uint16_t crankRevolutions;
 extern uint16_t lastCrankTimestamp;
 
-void setupPowerMeasurement();
+void enablePowerMeasurement();
 void loopPowerMeasurement();
 void step();
 float readAngularVelocity();
