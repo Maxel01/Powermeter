@@ -8,7 +8,6 @@
 */
 
 #include <Arduino.h>
-#include <ArduinoBLE.h>
 
 #include "imu_sensor.h"
 #include "ble_communication.h"

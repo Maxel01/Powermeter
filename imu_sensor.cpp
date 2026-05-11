@@ -5,12 +5,12 @@
 
 void imuInterrupt() {
     uint16_t status = 0;
-    int8_t rslt = bmi2_get_int_status(&status, imuWakeSystemSensor.dev);
+    bmi2_get_int_status(&status, imuWakeSystemSensor.dev);
 
     if (state == PMState::Idle && status & BMI2_ANY_MOT_INT_MASK) {
         Serial.print(status);
         Serial.println(" Got any motion event!");
-        enterAdvertising();
+        wakeRequested = true;
     }
 }
 
@@ -19,6 +19,7 @@ ImuSensor::ImuSensor(enum imu_type type, TwoWire& wire) : BoschSensorClass(wire)
 }
 
 int ImuSensor::begin(CfgBoshSensor_t cfg) {
+    Serial.println("Begin Sensor: ");
     return BoschSensorClass::begin(cfg);
 }
 
@@ -31,6 +32,7 @@ int ImuSensor::readGyroscope(float& x, float& y, float& z) {
 }
 
 int8_t ImuSensor::configure_sensor(struct bmi2_dev *dev) {
+    Serial.println("Configure Sensor: ");
     this->dev = dev;
     int8_t rslt;
 

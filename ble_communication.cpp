@@ -7,27 +7,32 @@ BLECharacteristic cyclingPowerMeasurementCharacteristic("2A63", BLENotify, 8);
 BLECharacteristic sensorLocationCharacteristic("2A5D", BLERead, 1); 
 
 const uint16_t cyclingPowerMeasurementFlags = (1 << 5); // Crank Revolution Data Present (bit 5) 0x0020
+static bool bleInitialized = false;
 
 void enableBLEAdvertising() {
-    int status = BLE.begin();
-    if (!status) {
-        Serial.print("Failed to start BLE: ");
-        Serial.println(status);
-        while (1) delay(1000);
+    if (!bleInitialized) {
+        int status = BLE.begin();
+        if (!status) {
+            Serial.print("Failed to start BLE: ");
+            Serial.println(status);
+            while (1) delay(1000);
+        }
+
+        BLE.setLocalName("BikePowermeter-Test");
+        BLE.setDeviceName("BikePowermeter-Test");
+        BLE.setAdvertisedService(cyclingPowerService);
+
+        cyclingPowerService.addCharacteristic(cyclingPowerFeatureCharacteristic);
+        cyclingPowerService.addCharacteristic(cyclingPowerMeasurementCharacteristic);
+        cyclingPowerService.addCharacteristic(sensorLocationCharacteristic);
+        BLE.addService(cyclingPowerService);
+
+        const uint8_t features[4] = {0x00, 0x00, 0x00, 0x00};
+        cyclingPowerFeatureCharacteristic.writeValue(features, 4); // no special features
+        sensorLocationCharacteristic.writeValue((uint8_t) 5); // left crank
+
+        bleInitialized = true;
     }
-
-    BLE.setLocalName("BikePowermeter-Test");
-    BLE.setDeviceName("BikePowermeter-Test");
-    BLE.setAdvertisedService(cyclingPowerService);
-
-    cyclingPowerService.addCharacteristic(cyclingPowerFeatureCharacteristic);
-    cyclingPowerService.addCharacteristic(cyclingPowerMeasurementCharacteristic);
-    cyclingPowerService.addCharacteristic(sensorLocationCharacteristic);
-    BLE.addService(cyclingPowerService);
-
-    const uint8_t features[4] = {0x00, 0x00, 0x00, 0x00};
-    cyclingPowerFeatureCharacteristic.writeValue(features, 4); // no special features
-    sensorLocationCharacteristic.writeValue((uint8_t) 5); // left crank
 
     BLE.advertise();
     Serial.println("Advertising as BikePowermeter-Test");

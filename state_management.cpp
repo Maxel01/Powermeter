@@ -1,6 +1,7 @@
 #include "state_management.h"
 
 PMState state = PMState::NotSet;
+volatile bool wakeRequested = false;
 unsigned long bleStartTime = 0;
 
 const uint32_t BLE_INTERVAL_MS   = 250;   // 4Hz
@@ -8,7 +9,7 @@ unsigned long lastBleMs = 0;
 
 const char* toString(PMState s) {
     switch (s) {
-        case PMState::NotSet:         return "NotSet";
+        case PMState::NotSet:       return "NotSet";
         case PMState::Idle:         return "Idle";
         case PMState::Advertising:  return "Advertising";
         case PMState::Measuring:    return "Measuring";
@@ -39,6 +40,13 @@ void loopState() {
         if (central && now - lastBleMs >= BLE_INTERVAL_MS) {
             lastBleMs = now;
             updateCyclingPowerMeasurementCharacteristic(powerFiltered, crankRevolutions, lastCrankTimestamp);
+        }
+    } else if(state == PMState::Idle) {
+        if (wakeRequested) {
+            wakeRequested = false;
+            enterAdvertising();
+        } else {
+            delay(10);
         }
     } else {
         delay(10);
