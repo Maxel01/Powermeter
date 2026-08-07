@@ -25,6 +25,9 @@ void loopState() {
         if(central.connected()) {
             enterMeasuring();
         }
+        if(bleStartTime > 0 && millis() - bleStartTime > 30000) { // timeout after 30s
+            enterIdle();
+        }
     } else if(state == PMState::Measuring) {
         BLEDevice central = BLE.central();
         BLE.poll();

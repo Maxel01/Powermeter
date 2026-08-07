@@ -1,4 +1,5 @@
 #include "power_measurement.h"
+#include "ble_debug_communication.h"
 
 const float CRANK_LENGTH_M = 0.175f; // 175 mm
 const float FUSION_ALPHA = 0.98f; // complementary filter constant for angle calculation
@@ -28,6 +29,7 @@ float powerInstant     = 0.0f;
 float powerFiltered    = 0.0f;
 
 // -------- Cadence variables --------
+float crankAngle = 0.0f;
 uint16_t crankRevolutions = 0;
 uint16_t lastCrankTimestamp = 0;
 
@@ -59,12 +61,15 @@ void step() {
     float omega = readAngularVelocity();
     float accAngle = readAcceleratorAngle();
     updateForce();
+
     updateCadence(omega, accAngle);
     float F = getForceAtTime(now);
     float torque = F * CRANK_LENGTH_M;
     powerInstant = torque * omega;
     addPowerSample(powerInstant);
     //Serial.println();
+    updateDebugCharacteristic(omega, accAngle, crankAngle, F_prev, F_next,
+        crankRevolutions, lastCrankTimestamp, F, torque, powerInstant, powerFiltered);
 }
 
 float readAngularVelocity() {
@@ -79,8 +84,8 @@ float readAngularVelocity() {
 float readAcceleratorAngle() {
     static float accelAngleRad = 0.0f;
     float ax = 0, ay = 0, az = 0;
-    if (IMU.accelerometerAvailable()) {
-        IMU.readAccelerometer(ax, ay, az);
+    if (IMU.accelerationAvailable()) {
+        IMU.readAcceleration(ax, ay, az);
         accelAngleRad = atan2f(-ax, sqrtf(ay * ay + az * az));
     }
     return accelAngleRad;
@@ -114,7 +119,6 @@ void updateForce() {
 }
 
 void updateCadence(float omega, float accAngle) {
-    static float crankAngle = 0.0f;
     static float lastAngle = 0.0f;
 
     crankAngle = FUSION_ALPHA * (crankAngle + omega * LOOP_DT_S) + (1.0f - FUSION_ALPHA) * accAngle;

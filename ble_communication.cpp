@@ -1,4 +1,5 @@
 #include "ble_communication.h"
+#include "ble_debug_communication.h"
 
 // BLE Service/Characteristics
 BLEService cyclingPowerService("1818"); // Cycling Power Service
@@ -30,6 +31,8 @@ void enableBLEAdvertising() {
         const uint8_t features[4] = {0x00, 0x00, 0x00, 0x00};
         cyclingPowerFeatureCharacteristic.writeValue(features, 4); // no special features
         sensorLocationCharacteristic.writeValue((uint8_t) 5); // left crank
+
+        enableDebugBLEAdvertising();
 
         bleInitialized = true;
     }
