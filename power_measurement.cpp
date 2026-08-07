@@ -1,6 +1,7 @@
 #include "power_measurement.h"
 
 const float CRANK_LENGTH_M = 0.175f; // 175 mm
+const float FUSION_ALPHA = 0.98f; // complementary filter constant for angle calculation
 
 // Timing constants
 const float LOOP_DT_S      = 0.01f;   // 100 Hz → 10 ms
@@ -56,8 +57,9 @@ void step() {
     uint32_t now = millis();
 
     float omega = readAngularVelocity();
+    float accAngle = readAcceleratorAngle();
     updateForce();
-    updateCadence(omega);
+    updateCadence(omega, accAngle);
     float F = getForceAtTime(now);
     float torque = F * CRANK_LENGTH_M;
     powerInstant = torque * omega;
@@ -66,18 +68,22 @@ void step() {
 }
 
 float readAngularVelocity() {
-    float gx, gy, gz;
+    float gx = 0, gy = 0, gz = 0;
     if (IMU.gyroscopeAvailable()) {
         IMU.readGyroscope(gx, gy, gz);
-        float omega_deg = gz;
-        /*Serial.print("1 ");
-        Serial.print(omega_deg);
-        Serial.println("");*/
-        return omega_deg * PI / 180.0f;
+        return gz * PI / 180.0f;
     }
-    
-    //Serial.println("0 0");
     return 0.0f;
+}
+
+float readAcceleratorAngle() {
+    static float accelAngleRad = 0.0f;
+    float ax = 0, ay = 0, az = 0;
+    if (IMU.accelerometerAvailable()) {
+        IMU.readAccelerometer(ax, ay, az);
+        accelAngleRad = atan2f(-ax, sqrtf(ay * ay + az * az));
+    }
+    return accelAngleRad;
 }
 
 void updateForce() {
@@ -107,19 +113,18 @@ void updateForce() {
     t_next = now;
 }
 
-void updateCadence(float omega) {
+void updateCadence(float omega, float accAngle) {
     static float crankAngle = 0.0f;
+    static float lastAngle = 0.0f;
 
-    crankAngle += omega * LOOP_DT_S;
+    crankAngle = FUSION_ALPHA * (crankAngle + omega * LOOP_DT_S) + (1.0f - FUSION_ALPHA) * accAngle;
     if (crankAngle >= 2 * PI) crankAngle -= 2 * PI;
     if (crankAngle < 0)       crankAngle += 2 * PI;
 
     //Serial.print(crankAngle);
     //Serial.print(" ");
 
-    static float lastAngle = 0.0f;
-    bool revolutionDetected = false;
-    if (lastAngle > 5.0f && crankAngle < 5.0f) {
+    if (lastAngle > PI && crankAngle < PI) {
         crankRevolutions++;
         lastCrankTimestamp = getCrankTimestamp();
     }
