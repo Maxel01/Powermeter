@@ -19,7 +19,7 @@ void setup() {
     while (!Serial && millis() < 2000);
     Serial.println("Powermeter starting...");
 
-    enterIdle();
+    enterAdvertising();
 }
 
 void loop() {

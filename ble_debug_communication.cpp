@@ -1,8 +1,9 @@
+#include "BLEProperty.h"
 #include "ble_debug_communication.h"
 
 // BLE Service/Characteristics
 BLEService debugService("6E400001-b0ec-4884-8fea-f66f43393e3f"); // Debug Service
-BLECharacteristic debugCharacteristic("6E400002-b0ec-4884-8fea-f66f43393e3f", BLERead, 44);
+BLECharacteristic debugCharacteristic("6E400002-b0ec-4884-8fea-f66f43393e3f", BLENotify, 44);
 
 static bool bleInitialized = false;
 
@@ -47,6 +48,17 @@ void updateDebugCharacteristic(float omega, float accAngle, float crankAngle, fl
     memcpy(&buf[32], &powerInstant, sizeof(powerInstant));              // float    -> 4 bytes
     memcpy(&buf[36], &powerFiltered, sizeof(powerFiltered));            // float    -> 4 bytes
     memset(&buf[40], 0, 4);                                             // reserved / padding
+
+    /*Serial.print("Updating debug characteristic with values: ");
+    Serial.print("omega: "); Serial.print(omega / PI * 180); Serial.print(", ");
+    Serial.print("accAngle: "); Serial.print(accAngle / PI * 180); Serial.print(", ");
+    Serial.print("crankAngle: "); Serial.print(crankAngle / PI * 180); Serial.print(", ");
+    Serial.println("");*/
+    Serial.print(omega / PI * 180);
+    Serial.print(",");
+    Serial.print(accAngle / PI * 180);
+    Serial.print(",");
+    Serial.println(crankAngle / PI * 180);
 
     debugCharacteristic.writeValue(buf, 44);
 }

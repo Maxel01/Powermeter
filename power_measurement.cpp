@@ -39,17 +39,19 @@ const int CLOCK_PIN = 3;
 HX711 hx711;
 
 void enablePowerMeasurement() {
-    hx711.power_up();
+    /* hx711.power_up();
     delay(1000);
     hx711.begin(DATA_PIN, CLOCK_PIN);
     // hx711.set_rate_80SPS(); HARDWARE change needed
-    hx711.set_gain(HX711_CHANNEL_A_GAIN_128);
+    hx711.set_gain(HX711_CHANNEL_A_GAIN_128); */
     enableImuMeasurementSensor();
 }
 
 void loopPowerMeasurement() {
     uint32_t now = millis();
+    Serial.println(now);
     if (now - lastLoopMs >= LOOP_DT_MS) {
+        Serial.println("Stepping");
         lastLoopMs += LOOP_DT_MS;
         step();
     }
@@ -68,15 +70,17 @@ void step() {
     powerInstant = torque * omega;
     addPowerSample(powerInstant);
     //Serial.println();
-    updateDebugCharacteristic(omega, accAngle, crankAngle, F_prev, F_next,
-        crankRevolutions, lastCrankTimestamp, F, torque, powerInstant, powerFiltered);
+    //updateDebugCharacteristic(omega, accAngle, crankAngle, F_prev, F_next,
+    //    crankRevolutions, lastCrankTimestamp, F, torque, powerInstant, powerFiltered);
 }
 
 float readAngularVelocity() {
     float gx = 0, gy = 0, gz = 0;
-    if (IMU.gyroscopeAvailable()) {
-        IMU.readGyroscope(gx, gy, gz);
+    if (imuMeasurementSensor.gyroscopeAvailable()) {
+        imuMeasurementSensor.readGyroscope(gx, gy, gz);
         return gz * PI / 180.0f;
+    } else {
+        Serial.println("Gyro not available");
     }
     return 0.0f;
 }
@@ -84,19 +88,22 @@ float readAngularVelocity() {
 float readAcceleratorAngle() {
     static float accelAngleRad = 0.0f;
     float ax = 0, ay = 0, az = 0;
-    if (IMU.accelerationAvailable()) {
-        IMU.readAcceleration(ax, ay, az);
-        accelAngleRad = atan2f(-ax, sqrtf(ay * ay + az * az));
+    if (imuMeasurementSensor.accelerationAvailable()) {
+        imuMeasurementSensor.readAcceleration(ax, ay, az);
+        accelAngleRad = atan2f(-ax, ay) + PI;
+    } else {
+        Serial.println("Acc not available");
     }
     return accelAngleRad;
 }
 
 void updateForce() {
-    if (!hx711.is_ready()) {
+    /*if (!hx711.is_ready()) {
         return;
     }
 
-    long raw = hx711.read();
+    long raw = hx711.read();*/
+    long raw = 1;
     float F_newton = raw; // * FORCE_SCALE;  
     // FORCE_SCALE = deine Kalibrierung (N pro Count)
 
@@ -121,12 +128,19 @@ void updateForce() {
 void updateCadence(float omega, float accAngle) {
     static float lastAngle = 0.0f;
 
-    crankAngle = FUSION_ALPHA * (crankAngle + omega * LOOP_DT_S) + (1.0f - FUSION_ALPHA) * accAngle;
-    if (crankAngle >= 2 * PI) crankAngle -= 2 * PI;
-    if (crankAngle < 0)       crankAngle += 2 * PI;
+    float predicted = crankAngle + omega * LOOP_DT_S;
+    if (predicted >= 2*PI) predicted -= 2*PI;
+    if (predicted < 0)     predicted += 2*PI;
 
-    //Serial.print(crankAngle);
-    //Serial.print(" ");
+    float diff = accAngle - predicted;
+    diff = fmodf(diff + PI, 2*PI);
+    if (diff < 0) 
+        diff += 2*PI;
+    diff -= PI;
+
+    crankAngle = predicted + (1.0f - FUSION_ALPHA) * diff;
+    if (crankAngle >= 2*PI) crankAngle -= 2*PI;
+    if (crankAngle < 0)     crankAngle += 2*PI;
 
     if (lastAngle > PI && crankAngle < PI) {
         crankRevolutions++;
@@ -182,6 +196,6 @@ uint16_t getCrankTimestamp() {
 }
 
 void disablePowerMeasurement() {
-    hx711.power_down();
+    // hx711.power_down();
     // TODO
 }
