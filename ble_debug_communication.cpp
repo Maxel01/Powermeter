@@ -30,7 +30,7 @@ void enableDebugBLEAdvertising() {
 }
 
 static int counter = 0;
-static const int SEND_EVERY_N = 4; // Debug-Update alle 4 Steps (~40ms bei 100Hz)
+static const int SEND_EVERY_N = 4; // send debug update every 4 steps (~40 ms at 100 Hz)
 
 void updateDebugCharacteristic(float omega, float accAngle, float crankAngle, float F_prev, float F_next,
                                uint16_t crankRevolutions, uint16_t lastCrankTimestamp, float F, float torque,

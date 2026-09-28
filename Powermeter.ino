@@ -1,10 +1,10 @@
 /*
-  Bike Powermeter - BLE Testsketch
+  Bike Powermeter
   - Arduino Nano 33 BLE Rev2
   - Advertises Cycling Power Service (0x1818)
-  - Simuliert Leistung / Trittfrequenz / Drehmoment / Energie zum Testen
+  - Measures power, cadence, torque and energy via IMU
 
-  Test: Mit nRF Connect oder einem anderen BLE-Scanner verbinden und Notifications abonnieren.
+  Test: Connect with nRF Connect or any other BLE scanner and subscribe to notifications.
 */
 
 #include <Arduino.h>

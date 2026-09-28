@@ -9,7 +9,7 @@ const float LOOP_DT_S      = 0.01f;   // 100 Hz → 10 ms
 const uint32_t LOOP_DT_MS  = 10;
 
 const uint32_t POWER_WINDOW_MS   = 500;   // 0.5s
-const int      POWER_WINDOW_SIZE = POWER_WINDOW_MS / LOOP_DT_MS; // 500 / 10 = 50 Samples
+const int      POWER_WINDOW_SIZE = POWER_WINDOW_MS / LOOP_DT_MS; // 500 / 10 = 50 samples
 
 uint32_t lastLoopMs    = 0;
 
@@ -101,8 +101,8 @@ void updateForce(uint32_t now) {
     }
 
     long raw = hx711.read();*/
-    // TODO: HX711 nicht verbunden – Platzhalterwert 1 N wird verwendet.
-    // Wenn HX711 verbunden: hx711-Block oben einkommentieren und FORCE_SCALE kalibrieren.
+    // TODO: HX711 not connected - using placeholder value of 1 N.
+    // When HX711 is connected: uncomment the hx711 block above and calibrate FORCE_SCALE.
     long raw = 1;
     float F_newton = raw; // * FORCE_SCALE;
 
@@ -189,12 +189,12 @@ void addPowerSample(float power) {
 
 
 uint16_t getCrankTimestamp() {
-    // 1/1024 Sekunden Einheit gemaess BLE Cycling Power Spec
+    // Unit: 1/1024 seconds, as per BLE Cycling Power spec
     return (uint16_t)(micros() * 1024UL / 1000000UL);
 }
 
 void disablePowerMeasurement() {
-    // TODO: IMU deaktivieren wenn HX711 verbunden
+    // TODO: disable IMU when HX711 is connected
     // disableImuMeasurementSensor();
     // hx711.power_down();
 }

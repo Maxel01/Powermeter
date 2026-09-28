@@ -47,7 +47,7 @@ void loopState() {
             lastBleMs = now;
             updateCyclingPowerMeasurementCharacteristic(powerFiltered, crankRevolutions, lastCrankTimestamp);
             Serial.println("BLE");
-            Serial.println(loopCounter * 4);  // Ausgabe außerhalb des schnellen Loops
+            Serial.println(loopCounter * 4);  // print outside the fast measurement loop
             loopCounter = 0;
         }
     } else if(state == PMState::Idle) {
