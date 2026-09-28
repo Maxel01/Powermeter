@@ -4,7 +4,6 @@ PMState state = PMState::NotSet;
 volatile bool wakeRequested = false;
 unsigned long bleStartTime = 0;
 
-const uint32_t BLE_INTERVAL_MS   = 250;   // 4Hz
 unsigned long lastBleMs = 0;
 
 const char* toString(PMState s) {
@@ -16,6 +15,8 @@ const char* toString(PMState s) {
         default:                    return "Unknown";
     }
 }
+
+volatile uint32_t loopCounter = 0;
 
 void loopState() {
     if(state == PMState::Advertising) {
@@ -29,20 +30,25 @@ void loopState() {
             enterIdle();
         }
     } else if(state == PMState::Measuring) {
-        BLEDevice central = BLE.central();
-        BLE.poll();
-
-        if(!central.connected()) {
-            enterAdvertising();
-            return;
-        }
 
         uint32_t now = millis();
-        loopPowerMeasurement();
+        if(loopPowerMeasurement(now))
+            ++loopCounter;
 
-        if (central && now - lastBleMs >= BLE_INTERVAL_MS) {
+        if (now - lastBleMs >= BLE_INTERVAL_MS) {
+            BLEDevice central = BLE.central();
+            BLE.poll();
+
+            if(!central.connected()) {
+                enterAdvertising();
+                return;
+            }
+
             lastBleMs = now;
             updateCyclingPowerMeasurementCharacteristic(powerFiltered, crankRevolutions, lastCrankTimestamp);
+            Serial.println("BLE");
+            Serial.println(loopCounter * 4);  // Ausgabe außerhalb des schnellen Loops
+            loopCounter = 0;
         }
     } else if(state == PMState::Idle) {
         if (wakeRequested) {

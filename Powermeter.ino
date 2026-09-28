@@ -23,39 +23,5 @@ void setup() {
 }
 
 void loop() {
-    //Serial.print("Current State: ");
-    //Serial.println(toString(state));
-    //delay(1000);
     loopState();
 }
-
-/*void setup() {
-    Serial.begin(115200);
-    while (!Serial && millis() < 2000);
-    Serial.println("Powermeter starting...");
-
-    setupBLE();
-
-    IMU.onInterrupt(imuInterrupt);
-    if (!IMU.begin()) {
-        Serial.println("Failed to initialize IMU!");
-        while (1);
-    }
-    
-    Serial.println(IMU.gyroscopeSampleRate());
-    setupPowerMeasurement();
-}
-
-void loop() {
-    BLEDevice central = BLE.central();
-    BLE.poll();
-
-    uint32_t now = millis();
-    loopPowerMeasurement();
-
-    if (central && now - lastBleMs >= BLE_INTERVAL_MS) {
-        lastBleMs = now;
-        updateCyclingPowerMeasurementCharacteristic(powerFiltered, crankRevolutions, lastCrankTimestamp);
-    }
-
-}*/

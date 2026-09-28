@@ -105,14 +105,20 @@ int8_t ImuSensor::configure_sensor(struct bmi2_dev *dev) {
         sens_cfg[0].type = BMI2_GYRO;
         sens_cfg[0].cfg.gyr.filter_perf = BMI2_PERF_OPT_MODE;
         sens_cfg[0].cfg.gyr.bwp = BMI2_GYR_OSR2_MODE;
-        sens_cfg[0].cfg.gyr.odr = BMI2_GYR_ODR_100HZ;
+        sens_cfg[0].cfg.gyr.odr = BMI2_GYR_ODR_200HZ;
         sens_cfg[0].cfg.gyr.range = GYRO_RANGE;
         sens_cfg[0].cfg.gyr.ois_range = BMI2_GYR_OIS_2000;
         sens_cfg[1].type = BMI2_ACCEL;
         sens_cfg[1].cfg.acc.filter_perf = BMI2_PERF_OPT_MODE;
         sens_cfg[1].cfg.acc.bwp = BMI2_ACC_OSR2_AVG2;
-        sens_cfg[1].cfg.acc.odr = BMI2_ACC_ODR_100HZ;
+        sens_cfg[1].cfg.acc.odr = BMI2_ACC_ODR_200HZ;
         sens_cfg[1].cfg.acc.range = BMI2_ACC_RANGE_4G;
+
+        rslt = bmi2_set_adv_power_save(BMI2_DISABLE, dev);
+        if (rslt != BMI2_OK) {
+            Serial.println("ADV power not set " + String(rslt));
+            return rslt;
+        }
 
         rslt = bmi2_set_int_pin_config(&int_pin_cfg, dev);
         if (rslt != BMI2_OK)

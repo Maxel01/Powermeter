@@ -29,12 +29,16 @@ void enableDebugBLEAdvertising() {
     }
 }
 
+static int counter = 0;
+static const int SEND_EVERY_N = 4; // Debug-Update alle 4 Steps (~40ms bei 100Hz)
+
 void updateDebugCharacteristic(float omega, float accAngle, float crankAngle, float F_prev, float F_next,
                                uint16_t crankRevolutions, uint16_t lastCrankTimestamp, float F, float torque,
                                float powerInstant, float powerFiltered) {
     if (!DEBUG_VIA_BLE || !bleInitialized) {
         return;
     }
+    if (counter++ % SEND_EVERY_N != 0) return;
     uint8_t buf[44];
     memcpy(&buf[0], &omega, sizeof(omega));                             // float    -> 4 bytes
     memcpy(&buf[4], &accAngle, sizeof(accAngle));                       // float    -> 4 bytes
@@ -54,11 +58,11 @@ void updateDebugCharacteristic(float omega, float accAngle, float crankAngle, fl
     Serial.print("accAngle: "); Serial.print(accAngle / PI * 180); Serial.print(", ");
     Serial.print("crankAngle: "); Serial.print(crankAngle / PI * 180); Serial.print(", ");
     Serial.println("");*/
-    Serial.print(omega / PI * 180);
+    /*Serial.print(omega / PI * 180);
     Serial.print(",");
     Serial.print(accAngle / PI * 180);
     Serial.print(",");
-    Serial.println(crankAngle / PI * 180);
+    Serial.println(crankAngle / PI * 180);*/
 
     debugCharacteristic.writeValue(buf, 44);
 }

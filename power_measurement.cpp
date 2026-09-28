@@ -45,24 +45,22 @@ void enablePowerMeasurement() {
     // hx711.set_rate_80SPS(); HARDWARE change needed
     hx711.set_gain(HX711_CHANNEL_A_GAIN_128); */
     enableImuMeasurementSensor();
+    lastLoopMs = millis();
 }
 
-void loopPowerMeasurement() {
-    uint32_t now = millis();
-    Serial.println(now);
+bool loopPowerMeasurement(uint32_t now) {
     if (now - lastLoopMs >= LOOP_DT_MS) {
-        Serial.println("Stepping");
         lastLoopMs += LOOP_DT_MS;
-        step();
+        step(now);
+        return true;
     }
+    return false;
 }
 
-void step() {
-    uint32_t now = millis();
-
+void step(uint32_t now) {
     float omega = readAngularVelocity();
     float accAngle = readAcceleratorAngle();
-    updateForce();
+    updateForce(now);
 
     updateCadence(omega, accAngle);
     float F = getForceAtTime(now);
@@ -70,8 +68,8 @@ void step() {
     powerInstant = torque * omega;
     addPowerSample(powerInstant);
     //Serial.println();
-    //updateDebugCharacteristic(omega, accAngle, crankAngle, F_prev, F_next,
-    //    crankRevolutions, lastCrankTimestamp, F, torque, powerInstant, powerFiltered);
+    updateDebugCharacteristic(omega, accAngle, crankAngle, F_prev, F_next,
+        crankRevolutions, lastCrankTimestamp, F, torque, powerInstant, powerFiltered);
 }
 
 float readAngularVelocity() {
@@ -92,22 +90,21 @@ float readAcceleratorAngle() {
         imuMeasurementSensor.readAcceleration(ax, ay, az);
         accelAngleRad = atan2f(-ax, ay) + PI;
     } else {
-        Serial.println("Acc not available");
+        //Serial.println("Acc not available");
     }
     return accelAngleRad;
 }
 
-void updateForce() {
+void updateForce(uint32_t now) {
     /*if (!hx711.is_ready()) {
         return;
     }
 
     long raw = hx711.read();*/
+    // TODO: HX711 nicht verbunden – Platzhalterwert 1 N wird verwendet.
+    // Wenn HX711 verbunden: hx711-Block oben einkommentieren und FORCE_SCALE kalibrieren.
     long raw = 1;
-    float F_newton = raw; // * FORCE_SCALE;  
-    // FORCE_SCALE = deine Kalibrierung (N pro Count)
-
-    uint32_t now = millis();
+    float F_newton = raw; // * FORCE_SCALE;
 
     if (!forceInitialized) {
         F_prev = F_newton;
@@ -192,10 +189,12 @@ void addPowerSample(float power) {
 
 
 uint16_t getCrankTimestamp() {
-    return (uint16_t)(micros() / 1000000.0f * 1024.0f);
+    // 1/1024 Sekunden Einheit gemaess BLE Cycling Power Spec
+    return (uint16_t)(micros() * 1024UL / 1000000UL);
 }
 
 void disablePowerMeasurement() {
+    // TODO: IMU deaktivieren wenn HX711 verbunden
+    // disableImuMeasurementSensor();
     // hx711.power_down();
-    // TODO
 }
