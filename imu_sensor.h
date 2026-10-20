@@ -28,6 +28,4 @@ void enableAccelAnyMotion();
 void disableAccelAnyMotion();
 
 extern ImuSensor imuMeasurementSensor;
-#ifndef TARGET_ARDUINO_NANO33BLE
 extern ImuSensor imuWakeSystemSensor;
-#endif

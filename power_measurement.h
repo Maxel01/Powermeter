@@ -1,4 +1,5 @@
 #pragma once
+#include <Arduino.h>
 #include "HX711.h"
 #include "imu_sensor.h"
 

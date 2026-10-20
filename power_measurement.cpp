@@ -34,16 +34,18 @@ uint16_t crankRevolutions = 0;
 uint16_t lastCrankTimestamp = 0;
 
 // Hardware configuration
-const int DATA_PIN = 2;
-const int CLOCK_PIN = 3;
+// GND -> GND
+const int DATA_PIN = 2;  // DT -> D2
+const int CLOCK_PIN = 3;  // SCK -> D3
+// VCC -> 5V
 HX711 hx711;
 
 void enablePowerMeasurement() {
-    /* hx711.power_up();
+    hx711.power_up();
     delay(1000);
     hx711.begin(DATA_PIN, CLOCK_PIN);
     // hx711.set_rate_80SPS(); HARDWARE change needed
-    hx711.set_gain(HX711_CHANNEL_A_GAIN_128); */
+    hx711.set_gain(HX711_CHANNEL_A_GAIN_128);
     enableImuMeasurementSensor();
     lastLoopMs = millis();
 }
@@ -96,14 +98,10 @@ float readAcceleratorAngle() {
 }
 
 void updateForce(uint32_t now) {
-    /*if (!hx711.is_ready()) {
+    if (!hx711.is_ready()) {
         return;
     }
-
-    long raw = hx711.read();*/
-    // TODO: HX711 not connected - using placeholder value of 1 N.
-    // When HX711 is connected: uncomment the hx711 block above and calibrate FORCE_SCALE.
-    long raw = 1;
+    long raw = hx711.read();
     float F_newton = raw; // * FORCE_SCALE;
 
     if (!forceInitialized) {
