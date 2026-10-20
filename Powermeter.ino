@@ -9,7 +9,7 @@
 
 #include <Arduino.h>
 
-#include "imu_sensor.h"
+#include "src/hal/board_config.h"
 #include "ble_communication.h"
 #include "power_measurement.h"
 #include "state_management.h"
@@ -18,6 +18,9 @@ void setup() {
     Serial.begin(115200);
     while (!Serial && millis() < 2000);
     Serial.println("Powermeter starting...");
+
+    initBoard();
+    imu.begin();
 
     enterAdvertising();
 }

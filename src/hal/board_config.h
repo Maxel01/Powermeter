@@ -14,6 +14,11 @@
 
 // Hardware pin mappings for HX711 Load Cell Amplifier
 #if defined(BOARD_XIAO_BLE_SENSE)
+    // Seeed Studio XIAO BLE Sense wiring:
+    // GND -> GND
+    // VCC -> 3V3
+    // DT  -> D2
+    // SCK -> D3
     #ifndef PIN_HX711_DT
     #define PIN_HX711_DT D2
     #endif
@@ -21,6 +26,11 @@
     #define PIN_HX711_SCK D3
     #endif
 #else
+    // Arduino Nano 33 BLE Rev2 wiring:
+    // GND -> GND
+    // VCC -> 5V (or 3.3V)
+    // DT  -> D2
+    // SCK -> D3
     #ifndef PIN_HX711_DT
     #define PIN_HX711_DT 2
     #endif

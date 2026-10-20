@@ -34,19 +34,15 @@ uint16_t crankRevolutions = 0;
 uint16_t lastCrankTimestamp = 0;
 
 // Hardware configuration
-// GND -> GND
-const int DATA_PIN = 2;  // DT -> D2
-const int CLOCK_PIN = 3;  // SCK -> D3
-// VCC -> 5V
 HX711 hx711;
 
 void enablePowerMeasurement() {
     hx711.power_up();
     delay(1000);
-    hx711.begin(DATA_PIN, CLOCK_PIN);
+    hx711.begin(PIN_HX711_DT, PIN_HX711_SCK);
     // hx711.set_rate_80SPS(); HARDWARE change needed
     hx711.set_gain(HX711_CHANNEL_A_GAIN_128);
-    enableImuMeasurementSensor();
+    imu.enableMeasurement();
     lastLoopMs = millis();
 }
 
@@ -76,8 +72,8 @@ void step(uint32_t now) {
 
 float readAngularVelocity() {
     float gx = 0, gy = 0, gz = 0;
-    if (imuMeasurementSensor.gyroscopeAvailable()) {
-        imuMeasurementSensor.readGyroscope(gx, gy, gz);
+    if (imu.gyroscopeAvailable()) {
+        imu.readGyroscope(gx, gy, gz);
         return gz * PI / 180.0f;
     } else {
         Serial.println("Gyro not available");
@@ -88,8 +84,8 @@ float readAngularVelocity() {
 float readAcceleratorAngle() {
     static float accelAngleRad = 0.0f;
     float ax = 0, ay = 0, az = 0;
-    if (imuMeasurementSensor.accelerationAvailable()) {
-        imuMeasurementSensor.readAcceleration(ax, ay, az);
+    if (imu.accelerationAvailable()) {
+        imu.readAcceleration(ax, ay, az);
         accelAngleRad = atan2f(-ax, ay) + PI;
     } else {
         //Serial.println("Acc not available");

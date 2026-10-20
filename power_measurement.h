@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include "HX711.h"
-#include "imu_sensor.h"
+#include "src/hal/board_config.h"
 
 extern float powerInstant;
 extern float powerFiltered;

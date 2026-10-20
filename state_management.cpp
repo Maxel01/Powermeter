@@ -1,4 +1,5 @@
 #include "state_management.h"
+#include "src/hal/board_config.h"
 
 PMState state = PMState::NotSet;
 volatile bool wakeRequested = false;
@@ -62,6 +63,13 @@ void loopState() {
     }
 }
 
+static void onMotionDetected() {
+    if (state == PMState::Idle) {
+        Serial.println("Motion detected - waking up!");
+        wakeRequested = true;
+    }
+}
+
 void changeState(PMState newState) {
     Serial.print(toString(state));
     state = newState;
@@ -72,14 +80,14 @@ void changeState(PMState newState) {
 void enterIdle() {
     disableBLEAdvertising();
     disablePowerMeasurement();
-    enableAccelAnyMotion();
+    imu.enableWakeOnMotion(onMotionDetected);
     changeState(PMState::Idle);
 }
 
 void enterAdvertising() {
     enableBLEAdvertising();
     disablePowerMeasurement();
-    disableAccelAnyMotion();
+    imu.disableWakeOnMotion();
     changeState(PMState::Advertising);
     bleStartTime = millis();
 }
@@ -87,7 +95,7 @@ void enterAdvertising() {
 void enterMeasuring() {
     enableBLEAdvertising();
     enablePowerMeasurement();
-    disableAccelAnyMotion();
+    imu.disableWakeOnMotion();
     changeState(PMState::Measuring);
 }
 
