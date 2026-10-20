@@ -1,0 +1,36 @@
+#pragma once
+#include <Arduino.h>
+#include "imu_interface.h"
+
+// Board identification
+#if defined(ARDUINO_SEEED_XIAO_NRF52840_SENSE) || defined(SEEED_XIAO_NRF52840_SENSE) || defined(TARGET_SEEED_XIAO_NRF52840_SENSE)
+    #define BOARD_XIAO_BLE_SENSE 1
+#elif defined(TARGET_ARDUINO_NANO33BLE) || defined(ARDUINO_ARDUINO_NANO33BLE)
+    #define BOARD_NANO_33_BLE 1
+#else
+    // Default fallback to Nano 33 BLE
+    #define BOARD_NANO_33_BLE 1
+#endif
+
+// Hardware pin mappings for HX711 Load Cell Amplifier
+#if defined(BOARD_XIAO_BLE_SENSE)
+    #ifndef PIN_HX711_DT
+    #define PIN_HX711_DT D2
+    #endif
+    #ifndef PIN_HX711_SCK
+    #define PIN_HX711_SCK D3
+    #endif
+#else
+    #ifndef PIN_HX711_DT
+    #define PIN_HX711_DT 2
+    #endif
+    #ifndef PIN_HX711_SCK
+    #define PIN_HX711_SCK 3
+    #endif
+#endif
+
+// Board-level hardware initialization (e.g., sensor power rails, pullups)
+void initBoard();
+
+// Global IMU instance reference implemented by the active board driver
+extern IImuSensor& imu;
