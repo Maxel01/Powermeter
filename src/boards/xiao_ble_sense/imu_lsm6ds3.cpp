@@ -11,6 +11,12 @@ ImuLsm6ds3::ImuLsm6ds3(uint8_t address)
 #elif defined(LSM6DS3TR_C_INT1)
     interruptPin = LSM6DS3TR_C_INT1;
 #endif
+
+    // Pre-configure initial settings
+    lsm.settings.accelRange = 4;        // ±4g
+    lsm.settings.accelSampleRate = 208; // 208 Hz
+    lsm.settings.gyroRange = 2000;      // ±2000 dps
+    lsm.settings.gyroSampleRate = 208;  // 208 Hz
 }
 
 bool ImuLsm6ds3::begin() {
@@ -56,15 +62,43 @@ int ImuLsm6ds3::readGyroscope(float& x, float& y, float& z) {
 }
 
 void ImuLsm6ds3::enableMeasurement() {
-    lsm.begin();
+    // Fast register write (~0.1 ms, without re-running full beginCore delay)
+    // 208 Hz, ±4g Accelerometer, 100 Hz Anti-Aliasing Filter
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_208Hz | LSM6DS3_ACC_GYRO_FS_XL_4g | LSM6DS3_ACC_GYRO_BW_XL_100Hz);
+
+    // 208 Hz, ±2000 dps Gyroscope
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, LSM6DS3_ACC_GYRO_ODR_G_208Hz | LSM6DS3_ACC_GYRO_FS_G_2000dps);
+
+    // Disable wake-up routing on INT1
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_DISABLED);
 }
 
 void ImuLsm6ds3::disableMeasurement() {
-    // Gyro power down can be set via register if needed
+    // True Power-Down mode: ODR = 0 on both sensors
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, LSM6DS3_ACC_GYRO_ODR_G_POWER_DOWN);
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_POWER_DOWN);
 }
 
 void ImuLsm6ds3::enableWakeOnMotion(void (*onMotionCallback)()) {
     this->motionCallback = onMotionCallback;
+
+    // 1. Power down Gyroscope
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, LSM6DS3_ACC_GYRO_ODR_G_POWER_DOWN);
+
+    // 2. Accelerometer in Low-Power 52 Hz Mode, ±4g
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_52Hz | LSM6DS3_ACC_GYRO_FS_XL_4g);
+
+    // 3. Enable basic interrupts & slope filter (0x90 = INTERRUPTS_ENABLE | SLOPE_FDS)
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_TAP_CFG1, 0x90);
+
+    // 4. Set Wake-up threshold (1 LSB ~ 62.5 mg; 0x02 ~ 125 mg)
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_THS, 0x02);
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_DUR, 0x00);
+
+    // 5. Route wake-up interrupt to INT1
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_ENABLED);
+
+    // 6. Attach hardware pin interrupt
     if (onMotionCallback && interruptPin >= 0) {
         attachInterrupt(digitalPinToInterrupt(interruptPin), onMotionCallback, RISING);
     }
@@ -75,6 +109,10 @@ void ImuLsm6ds3::disableWakeOnMotion() {
         detachInterrupt(digitalPinToInterrupt(interruptPin));
     }
     this->motionCallback = nullptr;
+
+    // Disable wake-up routing to INT1 and power down accelerometer
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_DISABLED);
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_POWER_DOWN);
 }
 
 #endif

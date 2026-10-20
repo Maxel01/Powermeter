@@ -130,8 +130,9 @@ void ImuBmi270::enableMeasurement() {
 
 void ImuBmi270::disableMeasurement() {
     if (bmiDev) {
-        uint8_t sens_list[1] = { BMI2_GYRO };
-        bmi270_sensor_disable(sens_list, 1, bmiDev);
+        uint8_t sens_list[2] = { BMI2_GYRO, BMI2_ACCEL };
+        bmi270_sensor_disable(sens_list, 2, bmiDev);
+        bmi2_set_adv_power_save(BMI2_ENABLE, bmiDev);
     }
 }
 
@@ -152,6 +153,7 @@ void ImuBmi270::disableWakeOnMotion() {
     if (bmiDev) {
         uint8_t sens_list[2] = { BMI2_ACCEL, BMI2_ANY_MOTION };
         bmi270_sensor_disable(sens_list, 2, bmiDev);
+        bmi2_set_adv_power_save(BMI2_ENABLE, bmiDev);
     }
 }
 
