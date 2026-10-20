@@ -1,5 +1,5 @@
 #include "state_management.h"
-#include "src/hal/board_config.h"
+#include "../hal/board_config.h"
 
 PMState state = PMState::NotSet;
 volatile bool wakeRequested = false;

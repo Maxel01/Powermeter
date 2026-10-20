@@ -1,5 +1,5 @@
 #include "power_measurement.h"
-#include "ble_debug_communication.h"
+#include "../ble/ble_debug_communication.h"
 
 const float CRANK_LENGTH_M = 0.175f; // 175 mm
 const float FUSION_ALPHA = 0.98f; // complementary filter constant for angle calculation

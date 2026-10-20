@@ -10,9 +10,9 @@
 #include <Arduino.h>
 
 #include "src/hal/board_config.h"
-#include "ble_communication.h"
-#include "power_measurement.h"
-#include "state_management.h"
+#include "src/ble/ble_communication.h"
+#include "src/core/power_measurement.h"
+#include "src/core/state_management.h"
 
 void setup() {
     Serial.begin(115200);

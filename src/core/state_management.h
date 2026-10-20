@@ -1,5 +1,5 @@
 #pragma once
-#include "ble_communication.h"
+#include "../ble/ble_communication.h"
 #include "power_measurement.h"
 
 enum class PMState {
