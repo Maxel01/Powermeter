@@ -19,4 +19,29 @@ void initBoard() {
     delay(10); // Wait for sensor power rail to stabilize
 }
 
+uint8_t getBatteryLevel() {
+#if defined(PIN_VBAT) && defined(PIN_VBAT_ENABLE)
+    // Enable battery divider circuit
+    pinMode(PIN_VBAT_ENABLE, OUTPUT);
+    digitalWrite(PIN_VBAT_ENABLE, LOW); // LOW turns on P-FET divider
+    delay(2);
+
+    int raw = analogRead(PIN_VBAT);
+
+    // Disable divider to eliminate parasitic current draw
+    digitalWrite(PIN_VBAT_ENABLE, HIGH);
+
+    // XIAO nRF52840 divider factor: (1000k + 510k) / 510k = ~2.96
+    // 10-bit ADC reference ~3.3V
+    float voltage = (raw * 3.3f / 1023.0f) * 2.96f;
+
+    // Map 3.3V (0%) to 4.15V (100%) for standard LiPo
+    if (voltage >= 4.15f) return 100;
+    if (voltage <= 3.30f) return 0;
+    return (uint8_t)(((voltage - 3.30f) / (4.15f - 3.30f)) * 100.0f);
+#else
+    return 100;
+#endif
+}
+
 #endif

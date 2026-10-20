@@ -42,5 +42,8 @@
 // Board-level hardware initialization (e.g., sensor power rails, pullups)
 void initBoard();
 
+// Battery state of charge (percentage 0 - 100%)
+uint8_t getBatteryLevel();
+
 // Global IMU instance reference implemented by the active board driver
 extern IImuSensor& imu;

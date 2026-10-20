@@ -47,6 +47,13 @@ void loopState() {
 
             lastBleMs = now;
             updateCyclingPowerMeasurementCharacteristic(powerFiltered, crankRevolutions, lastCrankTimestamp);
+
+            static unsigned long lastBatteryMs = 0;
+            if (now - lastBatteryMs >= BATTERY_INTERVAL_MS) {
+                lastBatteryMs = now;
+                updateBatteryLevel(getBatteryLevel());
+            }
+
             Serial.println("BLE");
             Serial.println(loopCounter * 4);  // print outside the fast measurement loop
             loopCounter = 0;

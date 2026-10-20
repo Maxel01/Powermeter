@@ -7,6 +7,9 @@ BLECharacteristic cyclingPowerFeatureCharacteristic("2A65", BLERead, 4);
 BLECharacteristic cyclingPowerMeasurementCharacteristic("2A63", BLENotify, 8);
 BLECharacteristic sensorLocationCharacteristic("2A5D", BLERead, 1); 
 
+BLEService batteryService("180F"); // Battery Service
+BLEUnsignedCharCharacteristic batteryLevelCharacteristic("2A19", BLERead | BLENotify); // Battery Level 0-100%
+
 const uint16_t cyclingPowerMeasurementFlags = (1 << 5); // Crank Revolution Data Present (bit 5) 0x0020
 static bool bleInitialized = false;
 
@@ -28,9 +31,13 @@ void enableBLEAdvertising() {
         cyclingPowerService.addCharacteristic(sensorLocationCharacteristic);
         BLE.addService(cyclingPowerService);
 
+        batteryService.addCharacteristic(batteryLevelCharacteristic);
+        BLE.addService(batteryService);
+
         const uint8_t features[4] = {0x00, 0x00, 0x00, 0x00};
         cyclingPowerFeatureCharacteristic.writeValue(features, 4); // no special features
         sensorLocationCharacteristic.writeValue((uint8_t) 5); // left crank
+        batteryLevelCharacteristic.writeValue((uint8_t) 100);
 
         enableDebugBLEAdvertising();
 
@@ -49,6 +56,10 @@ void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRe
     memcpy(&buf[6], &lastCrankTimestamp, 2);
 
     cyclingPowerMeasurementCharacteristic.writeValue(buf, 8);
+}
+
+void updateBatteryLevel(uint8_t batteryLevel) {
+    batteryLevelCharacteristic.writeValue(batteryLevel);
 }
 
 void disableBLEAdvertising() {
