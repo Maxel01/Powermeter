@@ -16,6 +16,16 @@ void initBoard() {
     digitalWrite(LSM6DS3TR_C_POWER, HIGH);
     #endif
 
+    // Set battery charge current to 100mA (default is 50mA)
+    // Pulling P0.13 LOW enables the parallel resistor on the BQ25100 ISET pin
+    #if defined(PIN_CHARGER_SPEED)
+    pinMode(PIN_CHARGER_SPEED, OUTPUT);
+    digitalWrite(PIN_CHARGER_SPEED, LOW);
+    #elif defined(P0_13)
+    pinMode(P0_13, OUTPUT);
+    digitalWrite(P0_13, LOW);
+    #endif
+
     delay(10); // Wait for sensor power rail to stabilize
 }
 
