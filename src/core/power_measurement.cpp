@@ -35,13 +35,16 @@ uint16_t lastCrankTimestamp = 0;
 
 // Hardware configuration
 HX711 hx711;
+static bool hx711Initialized = false;
 
 void enablePowerMeasurement() {
+    if (!hx711Initialized) {
+        hx711.begin(PIN_HX711_DT, PIN_HX711_SCK);
+        // hx711.set_rate_80SPS(); HARDWARE change needed
+        hx711.set_gain(HX711_CHANNEL_A_GAIN_128);
+        hx711Initialized = true;
+    }
     hx711.power_up();
-    delay(1000);
-    hx711.begin(PIN_HX711_DT, PIN_HX711_SCK);
-    // hx711.set_rate_80SPS(); HARDWARE change needed
-    hx711.set_gain(HX711_CHANNEL_A_GAIN_128);
     imu.enableMeasurement();
     lastLoopMs = millis();
 }
@@ -188,7 +191,11 @@ uint16_t getCrankTimestamp() {
 }
 
 void disablePowerMeasurement() {
-    // TODO: disable IMU when HX711 is connected
-    // disableImuMeasurementSensor();
-    // hx711.power_down();
+    if (!hx711Initialized) {
+        hx711.begin(PIN_HX711_DT, PIN_HX711_SCK);
+        hx711.set_gain(HX711_CHANNEL_A_GAIN_128);
+        hx711Initialized = true;
+    }
+    hx711.power_down();
+    imu.disableMeasurement();
 }
