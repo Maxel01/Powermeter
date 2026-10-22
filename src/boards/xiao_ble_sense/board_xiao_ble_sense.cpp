@@ -31,6 +31,10 @@ IImuSensor& imu = xiaoImu;
 #endif
 
 void initBoard() {
+    #if defined(NRF_POWER)
+    NRF_POWER->DCDCEN = 1;
+    #endif
+
     // Setup onboard RGB LED (Active-LOW: HIGH = off, LOW = on)
     pinMode(XIAO_LED_RED, OUTPUT);
     pinMode(XIAO_LED_GREEN, OUTPUT);

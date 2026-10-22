@@ -80,7 +80,10 @@ void loopState() {
             wakeRequested = false;
             enterAdvertising();
         } else {
-            delay(10);
+            #if defined(NRF_POWER)
+            NRF_POWER->TASKS_LOWPWR = 1;
+            #endif
+            delay(100); // Allow RTOS to enter tickless low-power sleep
         }
     } else {
         setBoardLed(BoardLedColor::Off);
