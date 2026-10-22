@@ -36,15 +36,34 @@ uint16_t lastCrankTimestamp = 0;
 // Hardware configuration
 HX711 hx711;
 static bool hx711Initialized = false;
+bool hx711Connected = false;
 
-void enablePowerMeasurement() {
+static void ensureHx711Initialized() {
     if (!hx711Initialized) {
-        hx711.begin(PIN_HX711_DT, PIN_HX711_SCK);
-        // hx711.set_rate_80SPS(); HARDWARE change needed
-        hx711.set_gain(HX711_CHANNEL_A_GAIN_128);
+        // fastProcessor = false, doReset = false:
+        // Setting doReset to false is CRITICAL: it prevents a blocking infinite loop in read() when disconnected!
+        hx711.begin(PIN_HX711_DT, PIN_HX711_SCK, false, false);
         hx711Initialized = true;
     }
+}
+
+void enablePowerMeasurement() {
+    ensureHx711Initialized();
     hx711.power_up();
+
+    // Check with a short 50ms timeout if HX711 is actually connected and responding
+    if (hx711.wait_ready_timeout(50)) {
+        hx711Connected = true;
+        Serial.println("[HX711] Sensor connected and ready.");
+    } else {
+        hx711Connected = false;
+        Serial.println("[HX711] Warning: Sensor not detected or not ready!");
+    }
+
+    t_prev = millis();
+    t_next = millis();
+    forceInitialized = false;
+
     imu.enableMeasurement();
     lastLoopMs = millis();
 }
@@ -64,7 +83,7 @@ void step(uint32_t now) {
     updateForce(now);
 
     updateCadence(omega, accAngle);
-    float F = getForceAtTime(now);
+    float F = hx711Connected ? getForceAtTime(now) : 0.0f;
     float torque = F * CRANK_LENGTH_M;
     powerInstant = torque * omega;
     addPowerSample(powerInstant);
@@ -98,8 +117,19 @@ float readAcceleratorAngle() {
 
 void updateForce(uint32_t now) {
     if (!hx711.is_ready()) {
+        // If no new sample has arrived for > 500 ms, consider sensor disconnected/offline
+        if (now - t_next > 500) {
+            if (hx711Connected) {
+                Serial.println("[HX711] Timeout: No data received for > 500ms.");
+                hx711Connected = false;
+            }
+            F_prev = 0.0f;
+            F_next = 0.0f;
+        }
         return;
     }
+
+    hx711Connected = true;
     long raw = hx711.read();
     float F_newton = raw; // * FORCE_SCALE;
 
@@ -191,11 +221,7 @@ uint16_t getCrankTimestamp() {
 }
 
 void disablePowerMeasurement() {
-    if (!hx711Initialized) {
-        hx711.begin(PIN_HX711_DT, PIN_HX711_SCK);
-        hx711.set_gain(HX711_CHANNEL_A_GAIN_128);
-        hx711Initialized = true;
-    }
+    ensureHx711Initialized();
     hx711.power_down();
     imu.disableMeasurement();
-}
+}

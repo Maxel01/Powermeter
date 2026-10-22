@@ -39,13 +39,20 @@ void loopState() {
             enterIdle();
         }
     } else if(state == PMState::Measuring) {
-        // Solid green for first 1.5s, then subtle green pulse (30 ms every 4000 ms)
-        uint32_t mElapsed = now - measuringStartTime;
-        if (mElapsed < 1500) {
-            setBoardLed(BoardLedColor::Green);
+        if (!hx711Connected) {
+            // Sensor error: fast red double-flash every 1000 ms (two 60ms pulses)
+            uint32_t errCycle = now % 1000;
+            bool redOn = (errCycle < 60) || (errCycle >= 140 && errCycle < 200);
+            setBoardLed(redOn ? BoardLedColor::Red : BoardLedColor::Off);
         } else {
-            uint32_t cycle = (mElapsed - 1500) % 4000;
-            setBoardLed(cycle < 30 ? BoardLedColor::Green : BoardLedColor::Off);
+            // Normal operation: solid green for first 1.5s, then subtle green pulse (30 ms every 4000 ms)
+            uint32_t mElapsed = now - measuringStartTime;
+            if (mElapsed < 1500) {
+                setBoardLed(BoardLedColor::Green);
+            } else {
+                uint32_t cycle = (mElapsed - 1500) % 4000;
+                setBoardLed(cycle < 30 ? BoardLedColor::Green : BoardLedColor::Off);
+            }
         }
 
         if(loopPowerMeasurement(now))
