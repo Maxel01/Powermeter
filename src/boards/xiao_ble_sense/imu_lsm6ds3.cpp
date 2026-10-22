@@ -91,9 +91,9 @@ void ImuLsm6ds3::enableWakeOnMotion(void (*onMotionCallback)()) {
     // 3. Enable basic interrupts & slope filter (0x90 = INTERRUPTS_ENABLE | SLOPE_FDS)
     lsm.writeRegister(LSM6DS3_ACC_GYRO_TAP_CFG1, 0x90);
 
-    // 4. Set Wake-up threshold (1 LSB ~ 62.5 mg; 0x02 ~ 125 mg)
-    lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_THS, 0x02);
-    lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_DUR, 0x00);
+    // 4. Set Wake-up threshold (1 LSB ~ 62.5 mg; 0x04 ~ 250 mg) and 1 ODR duration
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_THS, 0x04);
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_DUR, 0x01);
 
     // 5. Route wake-up interrupt to INT1
     lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_ENABLED);

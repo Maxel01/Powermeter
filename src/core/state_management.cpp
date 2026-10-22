@@ -115,12 +115,17 @@ void changeState(PMState newState) {
 void enterIdle() {
     disableBLEAdvertising();
     disablePowerMeasurement();
-    imu.enableWakeOnMotion(onMotionDetected);
-    
+
     // Quick red flash on entering sleep
     setBoardLed(BoardLedColor::Red);
     delay(150);
     setBoardLed(BoardLedColor::Off);
+
+    imu.enableWakeOnMotion(onMotionDetected);
+
+    // Allow sensor lines to settle and clear any spurious transition trigger
+    delay(20);
+    wakeRequested = false;
 
     changeState(PMState::Idle);
 }

@@ -72,6 +72,10 @@ int8_t ImuBmi270::configure_sensor(struct bmi2_dev* dev) {
         feat_cfg[0].type = BMI2_ANY_MOTION;
         feat_cfg[0].hw_int_pin = BMI2_INT1;
 
+        // Unmap DRDY interrupt so data-ready does not trigger wake-up!
+        rslt = bmi2_map_data_int(0, BMI2_INT1, dev);
+        if (rslt != BMI2_OK) return rslt;
+
         rslt = bmi2_set_int_pin_config(&int_pin_cfg, dev);
         if (rslt != BMI2_OK) return rslt;
 
@@ -83,6 +87,10 @@ int8_t ImuBmi270::configure_sensor(struct bmi2_dev* dev) {
 
         rslt = bmi270_map_feat_int(feat_cfg, 1, dev);
         if (rslt != BMI2_OK) return rslt;
+
+        // Clear any pending latched interrupt status
+        uint16_t int_status = 0;
+        bmi2_get_int_status(&int_status, dev);
     } else {
         // MODE_MEASUREMENT
         uint8_t sens_list[2] = { BMI2_GYRO, BMI2_ACCEL };
@@ -130,6 +138,7 @@ void ImuBmi270::enableMeasurement() {
 
 void ImuBmi270::disableMeasurement() {
     if (bmiDev) {
+        bmi2_map_data_int(0, BMI2_INT1, bmiDev);
         uint8_t sens_list[2] = { BMI2_GYRO, BMI2_ACCEL };
         bmi270_sensor_disable(sens_list, 2, bmiDev);
         bmi2_set_adv_power_save(BMI2_ENABLE, bmiDev);
