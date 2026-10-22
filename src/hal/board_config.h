@@ -47,3 +47,13 @@ uint8_t getBatteryLevel();
 
 // Global IMU instance reference implemented by the active board driver
 extern IImuSensor& imu;
+
+// Hardware status RGB LED
+enum class BoardLedColor {
+    Off,
+    Red,
+    Green,
+    Blue
+};
+
+void setBoardLed(BoardLedColor color);

@@ -7,7 +7,19 @@ static ImuBmi270 nanoImu(Wire1);
 IImuSensor& imu = nanoImu;
 
 void initBoard() {
-    // Nano 33 BLE specific initialization (Wire1 internal pullups or power rails if needed)
+    // Setup onboard RGB LED (Active-LOW: HIGH = off, LOW = on)
+    pinMode(LEDR, OUTPUT);
+    pinMode(LEDG, OUTPUT);
+    pinMode(LEDB, OUTPUT);
+    digitalWrite(LEDR, HIGH);
+    digitalWrite(LEDG, HIGH);
+    digitalWrite(LEDB, HIGH);
+}
+
+void setBoardLed(BoardLedColor color) {
+    digitalWrite(LEDR, color == BoardLedColor::Red ? LOW : HIGH);
+    digitalWrite(LEDG, color == BoardLedColor::Green ? LOW : HIGH);
+    digitalWrite(LEDB, color == BoardLedColor::Blue ? LOW : HIGH);
 }
 
 uint8_t getBatteryLevel() {

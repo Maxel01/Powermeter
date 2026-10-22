@@ -19,20 +19,35 @@ const char* toString(PMState s) {
 
 volatile uint32_t loopCounter = 0;
 
+static unsigned long measuringStartTime = 0;
+
 void loopState() {
+    uint32_t now = millis();
+
     if(state == PMState::Advertising) {
+        // Subtle blue flash: 40 ms pulse every 2000 ms
+        uint32_t cycle = (now - bleStartTime) % 2000;
+        setBoardLed(cycle < 40 ? BoardLedColor::Blue : BoardLedColor::Off);
+
         BLEDevice central = BLE.central();
         BLE.poll();
 
         if(central.connected()) {
             enterMeasuring();
         }
-        if(bleStartTime > 0 && millis() - bleStartTime > 30000) { // timeout after 30s
+        if(bleStartTime > 0 && now - bleStartTime > 30000) { // timeout after 30s
             enterIdle();
         }
     } else if(state == PMState::Measuring) {
+        // Solid green for first 1.5s, then subtle green pulse (30 ms every 4000 ms)
+        uint32_t mElapsed = now - measuringStartTime;
+        if (mElapsed < 1500) {
+            setBoardLed(BoardLedColor::Green);
+        } else {
+            uint32_t cycle = (mElapsed - 1500) % 4000;
+            setBoardLed(cycle < 30 ? BoardLedColor::Green : BoardLedColor::Off);
+        }
 
-        uint32_t now = millis();
         if(loopPowerMeasurement(now))
             ++loopCounter;
 
@@ -59,6 +74,8 @@ void loopState() {
             loopCounter = 0;
         }
     } else if(state == PMState::Idle) {
+        setBoardLed(BoardLedColor::Off);
+
         if (wakeRequested) {
             wakeRequested = false;
             enterAdvertising();
@@ -66,6 +83,7 @@ void loopState() {
             delay(10);
         }
     } else {
+        setBoardLed(BoardLedColor::Off);
         delay(10);
     }
 }
@@ -88,6 +106,12 @@ void enterIdle() {
     disableBLEAdvertising();
     disablePowerMeasurement();
     imu.enableWakeOnMotion(onMotionDetected);
+    
+    // Quick red flash on entering sleep
+    setBoardLed(BoardLedColor::Red);
+    delay(150);
+    setBoardLed(BoardLedColor::Off);
+
     changeState(PMState::Idle);
 }
 
@@ -103,6 +127,7 @@ void enterMeasuring() {
     enableBLEAdvertising();
     enablePowerMeasurement();
     imu.disableWakeOnMotion();
+    measuringStartTime = millis();
     changeState(PMState::Measuring);
 }
 
