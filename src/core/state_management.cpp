@@ -63,6 +63,7 @@ void loopState() {
     } else if(state == PMState::Idle) {
         if (wakeRequested) {
             wakeRequested = false;
+            Serial.println("Motion detected - waking up!");
             enterAdvertising();
         } else {
             #if defined(NRF_POWER)
@@ -77,7 +78,6 @@ void loopState() {
 
 static void onMotionDetected() {
     if (state == PMState::Idle) {
-        Serial.println("Motion detected - waking up!");
         wakeRequested = true;
     }
 }
@@ -95,12 +95,10 @@ void enterIdle() {
     disablePowerMeasurement();
 
     imu.enableWakeOnMotion(onMotionDetected);
-
-    // Allow sensor lines to settle and clear any spurious transition trigger
-    delay(20);
-    wakeRequested = false;
-
     changeState(PMState::Idle);
+
+    // Clear any spurious interrupt triggered during reconfiguration or the sleep delay
+    wakeRequested = false;
 }
 
 void enterAdvertising() {

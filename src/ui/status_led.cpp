@@ -9,11 +9,9 @@ void initStatusLed() {
 
 void notifyStatusLedStateChange(PMState newState) {
     stateEnteredMs = millis();
-
     if (newState == PMState::Idle) {
-        // Quick red flash on entering sleep
         setBoardLed(BoardLedColor::Red);
-        delay(150);
+        delay(200);
         setBoardLed(BoardLedColor::Off);
     }
 }

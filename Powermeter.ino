@@ -22,7 +22,7 @@ void setup() {
     initBoard();
     imu.begin();
 
-    enterAdvertising();
+    enterIdle();
 }
 
 void loop() {
