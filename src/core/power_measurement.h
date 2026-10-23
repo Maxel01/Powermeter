@@ -9,7 +9,12 @@ extern float powerFiltered;
 extern uint16_t crankRevolutions;
 extern uint16_t lastCrankTimestamp;
 
-extern bool hx711Connected;
+extern bool hx711Connected;      // true if at least one sensor is connected
+extern bool leftCrankConnected;
+extern bool rightCrankConnected;
+
+extern bool pedalBalanceAvailable;
+extern uint8_t pedalBalancePercent; // 0 - 100% (Left pedal contribution)
 
 void enablePowerMeasurement();
 bool loopPowerMeasurement(uint32_t now);

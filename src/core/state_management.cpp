@@ -48,7 +48,7 @@ void loopState() {
             }
 
             lastBleMs = now;
-            updateCyclingPowerMeasurementCharacteristic(powerFiltered, crankRevolutions, lastCrankTimestamp);
+            updateCyclingPowerMeasurementCharacteristic(powerFiltered, crankRevolutions, lastCrankTimestamp, pedalBalanceAvailable, pedalBalancePercent);
 
             static unsigned long lastBatteryMs = 0;
             if (now - lastBatteryMs >= BATTERY_INTERVAL_MS) {
