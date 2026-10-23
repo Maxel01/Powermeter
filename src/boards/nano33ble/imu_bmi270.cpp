@@ -15,6 +15,9 @@ ImuBmi270::ImuBmi270(TwoWire& wire)
 bool ImuBmi270::begin() {
     Serial.println("Begin ImuBmi270 Sensor...");
     int retVal = BoschSensorClass::begin();
+    if (retVal == 1) {
+        Wire1.setClock(400000);
+    }
     Serial.print("ImuBmi270 begin status: ");
     Serial.println(retVal);
     return (retVal == 1);

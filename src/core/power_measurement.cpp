@@ -20,6 +20,15 @@ uint32_t t_prev = 0;
 uint32_t t_next = 0;
 bool forceInitialized = false;
 
+// Interrupt-driven HX711 timestamping
+static volatile uint32_t lastHx711SampleMs = 0;
+static volatile bool hx711SamplePending = false;
+
+static void onHx711DataReady() {
+    lastHx711SampleMs = millis();
+    hx711SamplePending = true;
+}
+
 // -------- Power measurement variables --------
 float powerBuffer[POWER_WINDOW_SIZE];
 int   powerIndex       = 0;
@@ -54,6 +63,7 @@ void enablePowerMeasurement() {
     // Check with a short 50ms timeout if HX711 is actually connected and responding
     if (hx711.wait_ready_timeout(50)) {
         hx711Connected = true;
+        attachInterrupt(digitalPinToInterrupt(PIN_HX711_DT), onHx711DataReady, FALLING);
         Serial.println("[HX711] Sensor connected and ready.");
     } else {
         hx711Connected = false;
@@ -63,6 +73,7 @@ void enablePowerMeasurement() {
     t_prev = millis();
     t_next = millis();
     forceInitialized = false;
+    hx711SamplePending = false;
 
     imu.enableMeasurement();
     lastLoopMs = millis();
@@ -93,41 +104,40 @@ void step(uint32_t now) {
 }
 
 float readAngularVelocity() {
+    static float lastOmega = 0.0f;
     float gx = 0, gy = 0, gz = 0;
-    if (imu.gyroscopeAvailable()) {
-        imu.readGyroscope(gx, gy, gz);
-        return gz * PI / 180.0f;
-    } else {
-        Serial.println("Gyro not available");
+    if (imu.readGyroscope(gx, gy, gz)) {
+        lastOmega = gz * PI / 180.0f;
     }
-    return 0.0f;
+    return lastOmega;
 }
 
 float readAcceleratorAngle() {
     static float accelAngleRad = 0.0f;
     float ax = 0, ay = 0, az = 0;
-    if (imu.accelerationAvailable()) {
-        imu.readAcceleration(ax, ay, az);
+    if (imu.readAcceleration(ax, ay, az)) {
         accelAngleRad = atan2f(-ax, ay) + PI;
-    } else {
-        //Serial.println("Acc not available");
     }
     return accelAngleRad;
 }
 
 void updateForce(uint32_t now) {
-    if (!hx711.is_ready()) {
-        // If no new sample has arrived for > 500 ms, consider sensor disconnected/offline
-        if (now - t_next > 500) {
-            if (hx711Connected) {
-                Serial.println("[HX711] Timeout: No data received for > 500ms.");
-                hx711Connected = false;
-            }
-            F_prev = 0.0f;
-            F_next = 0.0f;
+    // If no new sample has arrived for > 500 ms, consider sensor disconnected/offline
+    if (now - t_next > 500) {
+        if (hx711Connected) {
+            Serial.println("[HX711] Timeout: No data received for > 500ms.");
+            hx711Connected = false;
         }
+        F_prev = 0.0f;
+        F_next = 0.0f;
+    }
+
+    if (!hx711SamplePending && !hx711.is_ready()) {
         return;
     }
+
+    uint32_t sampleTime = hx711SamplePending ? lastHx711SampleMs : now;
+    hx711SamplePending = false;
 
     hx711Connected = true;
     long raw = hx711.read();
@@ -136,8 +146,8 @@ void updateForce(uint32_t now) {
     if (!forceInitialized) {
         F_prev = F_newton;
         F_next = F_newton;
-        t_prev = now;
-        t_next = now;
+        t_prev = sampleTime;
+        t_next = sampleTime;
         forceInitialized = true;
         return;
     }
@@ -146,7 +156,7 @@ void updateForce(uint32_t now) {
     t_prev = t_next;
 
     F_next = F_newton;
-    t_next = now;
+    t_next = sampleTime;
 }
 
 void updateCadence(float omega, float accAngle) {
@@ -179,16 +189,22 @@ float getForceAtTime(uint32_t now) {
         return 0.0f;
     }
 
-    if (t_next == t_prev) {
-        return F_next;
-    } else if (now <= t_prev) {
-        return F_prev;
-    } else if (now >= t_next) {
+    if (t_next <= t_prev) {
         return F_next;
     }
 
-    float alpha = (float)(now - t_prev) / (float)(t_next - t_prev);
-    return F_prev + alpha * (F_next - F_prev);
+    // Guard against excessive extrapolation if samples stalled
+    if (now > t_next + 100) {
+        return F_next;
+    }
+
+    // Linear interpolation to the midpoint of the 10ms loop interval [now - 10ms, now].
+    // The integral (mean value) of a linear slope over [t - dt, t] is exactly the value at midpoint (now - 5ms).
+    float slope = (F_next - F_prev) / (float)(t_next - t_prev);
+    float t_mid = (float)now - (LOOP_DT_MS * 0.5f);
+    float f_interp = F_next + slope * (t_mid - (float)t_next);
+
+    return f_interp;
 }
 
 void addPowerSample(float power) {
@@ -222,6 +238,7 @@ uint16_t getCrankTimestamp() {
 
 void disablePowerMeasurement() {
     ensureHx711Initialized();
+    detachInterrupt(digitalPinToInterrupt(PIN_HX711_DT));
     hx711.power_down();
     imu.disableMeasurement();
-}
+}
