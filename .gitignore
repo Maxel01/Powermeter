@@ -1,0 +1,10 @@
+# Python virtual environments & bytecode
+.venv/
+*/.venv/
+__pycache__/
+*.pyc
+
+# Arduino & local caches
+.cache/
+*.swp
+*~
