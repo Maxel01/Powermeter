@@ -20,7 +20,7 @@ TARGET_ADDRESS = None  # z. B. "A4:DE:12:27:A7:C2"
 USE_DEBUG_MODE = True  # False => Cycling Power Service / 2A63
 
 LOG_ENABLED = True              # CSV-Logging ein-/ausschalten
-LOG_DIR = Path("logs")          # Verzeichnis für Log-Dateien
+LOG_DIR = Path(__file__).resolve().parent / "logs"  # Verzeichnis für Log-Dateien
 
 DEBUG_SERVICE_UUID = "6E400001-b0ec-4884-8fea-f66f43393e3f"
 DEBUG_CHARACTERISTIC_UUID = "6E400002-b0ec-4884-8fea-f66f43393e3f"
@@ -45,12 +45,15 @@ log_queue: "queue.Queue | None" = queue.Queue() if LOG_ENABLED else None
 
 DEBUG_CSV_FIELDS = [
     "timestamp", "omega", "accAngle", "crankAngle",
-    "F_prev", "F_next", "F", "torque",
+    "fLeft", "fRight", "fLeftPrev", "fLeftNext",
+    "torque", "powerInstant", "powerFiltered",
     "crankRevolutions", "lastCrankTimestamp",
-    "powerInstant", "powerFiltered",
 ]
 
-CYCLING_CSV_FIELDS = ["timestamp", "flags", "instantaneousPower"]
+CYCLING_CSV_FIELDS = [
+    "timestamp", "flags", "instantaneousPower",
+    "pedalPowerBalance", "crankRevolutions", "lastCrankTimestamp",
+]
 
 
 class DataLogger:
@@ -96,18 +99,24 @@ def decode_debug_packet(data: bytearray):
     if len(data) < 44:
         return None
 
+    # New 44-byte structure:
+    # [0..11]   3 floats: Angles & Angular Velocity (omega, accAngle, crankAngle)
+    # [12..27]  4 floats: Forces (fLeft, fRight, fLeftPrev, fLeftNext)
+    # [28..39]  3 floats: Torque, Instant Power, Filtered Power
+    # [40..43]  2 uint16: Revolutions, Timestamp
     packet = {
         "omega": struct.unpack_from("<f", data, 0)[0],
         "accAngle": struct.unpack_from("<f", data, 4)[0],
         "crankAngle": struct.unpack_from("<f", data, 8)[0],
-        "F_prev": struct.unpack_from("<f", data, 12)[0],
-        "F_next": struct.unpack_from("<f", data, 16)[0],
-        "crankRevolutions": struct.unpack_from("<H", data, 20)[0],
-        "lastCrankTimestamp": struct.unpack_from("<H", data, 22)[0],
-        "F": struct.unpack_from("<f", data, 24)[0],
+        "fLeft": struct.unpack_from("<f", data, 12)[0],
+        "fRight": struct.unpack_from("<f", data, 16)[0],
+        "fLeftPrev": struct.unpack_from("<f", data, 20)[0],
+        "fLeftNext": struct.unpack_from("<f", data, 24)[0],
         "torque": struct.unpack_from("<f", data, 28)[0],
         "powerInstant": struct.unpack_from("<f", data, 32)[0],
         "powerFiltered": struct.unpack_from("<f", data, 36)[0],
+        "crankRevolutions": struct.unpack_from("<H", data, 40)[0],
+        "lastCrankTimestamp": struct.unpack_from("<H", data, 42)[0],
         "timestamp": time.time(),
     }
     return packet
@@ -117,13 +126,31 @@ def decode_cycling_power_measurement(data: bytearray):
     if len(data) < 8:
         return None
 
-    # Standard Cycling Power Measurement: 8-byte minimal payload
-    # 16-bit Flags + 16-bit Instantaneous Power oder eine andere, je nach Gerät
+    # Bluetooth SIG Cycling Power Measurement (0x2A63):
     flags = struct.unpack_from("<H", data, 0)[0]
-    instantaneous_power = struct.unpack_from("<H", data, 2)[0]
+    instantaneous_power = struct.unpack_from("<h", data, 2)[0]  # sint16
+
+    offset = 4
+    balance = None
+    # Bit 0: Pedal Power Balance Present
+    if bool(flags & (1 << 0)) and len(data) >= 9:
+        raw_bal = struct.unpack_from("<B", data, offset)[0]
+        balance = raw_bal * 0.5  # 0.5% resolution (Left pedal %)
+        offset += 1
+
+    # Bit 5: Crank Revolution Data Present
+    crank_revs = None
+    last_crank_time = None
+    if bool(flags & (1 << 5)) and len(data) >= offset + 4:
+        crank_revs = struct.unpack_from("<H", data, offset)[0]
+        last_crank_time = struct.unpack_from("<H", data, offset + 2)[0]
+
     packet = {
         "flags": flags,
         "instantaneousPower": instantaneous_power,
+        "pedalPowerBalance": balance,
+        "crankRevolutions": crank_revs,
+        "lastCrankTimestamp": last_crank_time,
         "timestamp": time.time(),
     }
     return packet
@@ -183,13 +210,14 @@ class LivePlotter:
         if USE_DEBUG_MODE:
             self.groups = {
                 "Angles": ["omega", "accAngle", "crankAngle"],
-                "Forces": ["F_prev", "F_next", "F", "torque"],
-                "Power": ["powerInstant", "powerFiltered"],
+                "Forces [N] & Torque [Nm]": ["fLeft", "fRight", "torque"],
+                "Power [W]": ["powerInstant", "powerFiltered"],
             }
             title = "Live BLE debug data (100 Hz)"
         else:
             self.groups = {
-                "CyclingPower": ["instantaneousPower", "flags"],
+                "Power [W]": ["instantaneousPower"],
+                "Flags": ["flags"],
             }
             title = "Live Cycling Power Measurement (2A63)"
 

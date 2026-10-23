@@ -24,17 +24,17 @@ import pandas as pd
 # Konfiguration
 # ---------------------------------------------------------------------------
 
-LOG_DIR = Path("logs")
+LOG_DIR = Path(__file__).resolve().parent / "logs"
 
 # Felder, die im Debug-Modus geplottet werden (Gruppen)
 DEBUG_PLOT_GROUPS: dict[str, list[str]] = {
     "Winkelgeschwindigkeit / Winkel [°, rad/s]": ["omega", "accAngle", "crankAngle"],
-    "Kräfte & Drehmoment [N, Nm]": ["F_prev", "F_next", "F", "torque"],
+    "Kräfte & Drehmoment [N, Nm]": ["fLeft", "fRight", "fLeftPrev", "fLeftNext", "torque"],
     "Leistung [W]": ["powerInstant", "powerFiltered"],
 }
 
 CYCLING_PLOT_GROUPS: dict[str, list[str]] = {
-    "Leistung [W]": ["instantaneousPower"],
+    "Leistung & Balance [W, %]": ["instantaneousPower", "pedalPowerBalance"],
 }
 
 # ---------------------------------------------------------------------------

@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 from scipy.signal import hilbert, correlate, correlation_lags
 
-LOG_DIR = Path("logs")
+LOG_DIR = Path(__file__).resolve().parent / "logs"
 
 
 # ---------------------------------------------------------------------------
