@@ -1,8 +1,8 @@
 #pragma once
 #include <Arduino.h>
-#include "HX711.h"
 #include "../hal/board_config.h"
 
+// Public power measurement state consumed by BLE and state management
 extern float powerInstant;
 extern float powerFiltered;
 
@@ -16,9 +16,4 @@ bool loopPowerMeasurement(uint32_t now);
 void step(uint32_t now);
 float readAngularVelocity();
 float readAcceleratorAngle();
-void updateForce(uint32_t now);
-void updateCadence(float omega, float accAngle);
-float getForceAtTime(uint32_t now);
-void addPowerSample(float p);
-uint16_t getCrankTimestamp();
 void disablePowerMeasurement();
