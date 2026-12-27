@@ -110,9 +110,8 @@ void enterAdvertising() {
 }
 
 void enterMeasuring() {
-    enableBLEAdvertising();
-    enablePowerMeasurement();
     imu.disableWakeOnMotion();
+    enablePowerMeasurement();
     changeState(PMState::Measuring);
 }
 
