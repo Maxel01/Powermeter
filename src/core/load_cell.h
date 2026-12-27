@@ -36,6 +36,7 @@ private:
     bool _initialized;
     bool _connected;
     bool _forceInitialized;
+    bool _interruptAttached;
     float _scale;
     long _offset;
 

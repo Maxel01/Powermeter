@@ -21,6 +21,7 @@ LoadCell::LoadCell(uint8_t pinDt, uint8_t pinSck, uint8_t isrIndex)
       _initialized(false),
       _connected(false),
       _forceInitialized(false),
+      _interruptAttached(false),
       _scale(1.0f),
       _offset(0),
       _fPrev(0.0f),
@@ -48,12 +49,15 @@ void LoadCell::enable() {
     _hx.power_up();
 
     // Check with 50ms timeout if sensor is responding
-    if (_hx.wait_ready_timeout(50)) {
+    if (_hx.wait_ready_timeout(100)) {
         _connected = true;
-        if (_isrIndex == 0) {
-            attachInterrupt(digitalPinToInterrupt(_pinDt), isr0, FALLING);
-        } else if (_isrIndex == 1) {
-            attachInterrupt(digitalPinToInterrupt(_pinDt), isr1, FALLING);
+        if (!_interruptAttached) {
+            if (_isrIndex == 0) {
+                attachInterrupt(digitalPinToInterrupt(_pinDt), isr0, FALLING);
+            } else if (_isrIndex == 1) {
+                attachInterrupt(digitalPinToInterrupt(_pinDt), isr1, FALLING);
+            }
+            _interruptAttached = true;
         }
         Serial.print("[LoadCell ");
         Serial.print(_isrIndex);
@@ -73,11 +77,14 @@ void LoadCell::enable() {
 
 void LoadCell::disable() {
     begin();
-    detachInterrupt(digitalPinToInterrupt(_pinDt));
+    _connected = false;
+    // Note: Do not detachInterrupt() to prevent Seeeduino mbed double-free crash.
+    // HX711 holds DOUT high when powered down, and _connected is set to false.
     _hx.power_down();
 }
 
 void LoadCell::onDataReady() {
+    if (!_connected) return;
     _lastSampleMs = millis();
     _samplePending = true;
 }

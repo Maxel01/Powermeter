@@ -25,6 +25,7 @@ private:
     LSM6DS3 lsm;
     void (*motionCallback)();
     int interruptPin;
+    bool interruptAttached;
 };
 
 #endif

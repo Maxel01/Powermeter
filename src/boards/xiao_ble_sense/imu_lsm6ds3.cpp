@@ -5,7 +5,8 @@
 ImuLsm6ds3::ImuLsm6ds3(uint8_t address)
     : lsm(I2C_MODE, address),
       motionCallback(nullptr),
-      interruptPin(-1) {
+      interruptPin(-1),
+      interruptAttached(false) {
 #if defined(PIN_LSM6DS3TR_C_INT1)
     interruptPin = PIN_LSM6DS3TR_C_INT1;
 #elif defined(LSM6DS3TR_C_INT1)
@@ -98,19 +99,23 @@ void ImuLsm6ds3::enableWakeOnMotion(void (*onMotionCallback)()) {
     // 5. Route wake-up interrupt to INT1
     lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_ENABLED);
 
-    // 6. Attach hardware pin interrupt
-    if (onMotionCallback && interruptPin >= 0) {
+    // 6. Attach hardware pin interrupt once.
+    // Note: In Seeeduino mbed core 2.9.3, detachInterrupt() has a known bug where it deletes
+    // the InterruptIn object without clearing the pointer to nullptr, causing a fatal double-free
+    // crash when attachInterrupt() is called again. By attaching once and enabling/disabling
+    // interrupts at the IMU register level (MD1_CFG), detachInterrupt() is avoided completely.
+    if (onMotionCallback && interruptPin >= 0 && !interruptAttached) {
         attachInterrupt(digitalPinToInterrupt(interruptPin), onMotionCallback, RISING);
+        interruptAttached = true;
     }
 }
 
 void ImuLsm6ds3::disableWakeOnMotion() {
-    if (interruptPin >= 0) {
-        detachInterrupt(digitalPinToInterrupt(interruptPin));
-    }
     this->motionCallback = nullptr;
 
-    // Disable wake-up routing to INT1 and power down accelerometer
+    // Disable wake-up routing to INT1 and power down accelerometer.
+    // Note: We do NOT call detachInterrupt() here to prevent the mbed core double-free bug.
+    // Disabling INT1_WU on the LSM6DS3 prevents INT1 from being asserted.
     lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_DISABLED);
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_POWER_DOWN);
 }
