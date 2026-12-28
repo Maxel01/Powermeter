@@ -36,8 +36,9 @@ void CadenceTracker::update(float omega, float accAngle, float loopDtS) {
     if (_crankAngle >= 2.0f * PI) _crankAngle -= 2.0f * PI;
     if (_crankAngle < 0.0f)        _crankAngle += 2.0f * PI;
 
-    // Revolution event at top-dead-center crossing (PI boundary)
-    if (_lastAngle > PI && _crankAngle < PI) {
+    // Forward-only revolution event at top-dead-center crossing (PI boundary):
+    // Require increasing across PI without triggering on a backwards 0 -> 2*PI wrap-around.
+    if (_lastAngle < PI && _crankAngle >= PI && (_crankAngle - _lastAngle) < PI) {
         _revolutions++;
         _lastCrankTimestamp = computeCrankTimestamp();
     }

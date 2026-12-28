@@ -36,7 +36,7 @@ int ImuLsm6ds3::accelerationAvailable() {
 
 int ImuLsm6ds3::readAcceleration(float& x, float& y, float& z) {
     x = lsm.readFloatAccelX();
-    y = -lsm.readFloatAccelY();
+    y = lsm.readFloatAccelY();
     z = lsm.readFloatAccelZ();
     return 1;
 }
@@ -53,7 +53,7 @@ int ImuLsm6ds3::gyroscopeAvailable() {
 int ImuLsm6ds3::readGyroscope(float& x, float& y, float& z) {
     x = lsm.readFloatGyroX();
     y = lsm.readFloatGyroY();
-    z = lsm.readFloatGyroZ();
+    z = -lsm.readFloatGyroZ();
     return 1;
 }
 
