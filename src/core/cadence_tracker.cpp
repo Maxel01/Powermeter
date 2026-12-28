@@ -16,8 +16,8 @@ void CadenceTracker::reset() {
 }
 
 uint16_t CadenceTracker::computeCrankTimestamp() {
-    // BLE Cycling Power spec unit: 1/1024 seconds
-    return (uint16_t)(micros() * 1024UL / 1000000UL);
+    // BLE Cycling Power unit: 1/1024 s (wraps at 64.0 s); uint64_t avoids 32-bit overflow
+    return (uint16_t)(((uint64_t)millis() * 1024ULL) / 1000ULL);
 }
 
 void CadenceTracker::update(float omega, float accAngle, float loopDtS) {

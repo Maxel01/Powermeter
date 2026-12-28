@@ -1,5 +1,6 @@
 #include "load_cell.h"
 #include "../debug/debug_serial.h"
+#include <math.h>
 
 LoadCell* LoadCell::s_instances[2] = {nullptr, nullptr};
 
@@ -38,8 +39,7 @@ LoadCell::LoadCell(uint8_t pinDt, uint8_t pinSck, uint8_t isrIndex)
 
 void LoadCell::begin() {
     if (!_initialized) {
-        // fastProcessor = false, doReset = false:
-        // doReset = false is critical to prevent infinite blocking loops when sensor is disconnected!
+        // doReset = false prevents blocking when sensor is disconnected
         _hx.begin(_pinDt, _pinSck, false, false);
         _initialized = true;
     }
@@ -49,7 +49,6 @@ void LoadCell::enable() {
     begin();
     _hx.power_up();
 
-    // Check with 50ms timeout if sensor is responding
     if (_hx.wait_ready_timeout(100)) {
         _connected = true;
         if (!_interruptAttached) {
@@ -79,8 +78,7 @@ void LoadCell::enable() {
 void LoadCell::disable() {
     begin();
     _connected = false;
-    // Note: Do not detachInterrupt() to prevent Seeeduino mbed double-free crash.
-    // HX711 holds DOUT high when powered down, and _connected is set to false.
+    // Do not detachInterrupt(): Seeeduino mbed crashes with double-free
     _hx.power_down();
 }
 
@@ -91,7 +89,6 @@ void LoadCell::onDataReady() {
 }
 
 bool LoadCell::update(uint32_t now) {
-    // If no sample has arrived for > 500ms, mark disconnected
     if (now - _tNext > 500) {
         if (_connected) {
             DEBUG_PRINT("[LoadCell ");
@@ -103,16 +100,42 @@ bool LoadCell::update(uint32_t now) {
         _fNext = 0.0f;
     }
 
-    if (!_samplePending && !_hx.is_ready()) {
+    if (!_hx.is_ready()) {
+        _samplePending = false;
         return false;
     }
 
     uint32_t sampleTime = _samplePending ? _lastSampleMs : now;
+
+    // Clear _samplePending after read() to discard FALLING edges latched during clocking
+    float rawFloat = _hx.read(5);
     _samplePending = false;
 
-    _connected = true;
-    long raw = _hx.read();
+    if (_hx.getLastError() != HX711_OK) {
+        return false;
+    }
+
+    long raw = (long)rawFloat;
+
+    // Reject HX711 bus/rail glitches
+    if (raw == -1L || raw == 0L || raw == 8388607L || raw == -8388608L) {
+        DEBUG_PRINT("[LoadCell ");
+        DEBUG_PRINT(_isrIndex);
+        DEBUG_PRINT("] Rejected invalid raw reading: ");
+        DEBUG_PRINTLN(raw);
+        return false;
+    }
+
     float force = (float)(raw - _offset) * _scale;
+    if (!isfinite(force) || fabsf(force) > 2500.0f) {
+        DEBUG_PRINT("[LoadCell ");
+        DEBUG_PRINT(_isrIndex);
+        DEBUG_PRINT("] Rejected out-of-range force [N]: ");
+        DEBUG_PRINTLN(force, 1);
+        return false;
+    }
+
+    _connected = true;
 
     if (!_forceInitialized) {
         _fPrev = force;
@@ -140,15 +163,20 @@ float LoadCell::getForceAtTime(uint32_t now, float loopDtMs) const {
         return _fNext;
     }
 
-    // Guard against stale extrapolation
-    if (now > _tNext + 100) {
+    uint32_t dt = _tNext - _tPrev;
+    if (dt < 5) {
         return _fNext;
     }
 
-    // Midpoint interpolation over [now - loopDtMs, now]
-    float slope = (_fNext - _fPrev) / (float)(_tNext - _tPrev);
+    // Midpoint interpolation clamped to [_tPrev, _tNext]
     float tMid = (float)now - (loopDtMs * 0.5f);
-    float fInterp = _fNext + slope * (tMid - (float)_tNext);
+    if (tMid >= (float)_tNext) {
+        return _fNext;
+    }
+    if (tMid <= (float)_tPrev) {
+        return _fPrev;
+    }
 
-    return fInterp;
+    float slope = (_fNext - _fPrev) / (float)dt;
+    return _fPrev + slope * (tMid - (float)_tPrev);
 }
