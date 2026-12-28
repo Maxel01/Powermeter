@@ -3,6 +3,18 @@
 #include "../hal/debug_serial.h"
 #include "../ui/status_led.h"
 
+#include <rtos.h>
+
+static constexpr uint32_t WAKE_EVENT_FLAG = (1UL << 0);
+static rtos::EventFlags* wakeEvents = nullptr;
+
+static void ensureWakeEventsInitialized() {
+    if (!wakeEvents) {
+        static rtos::EventFlags instance;
+        wakeEvents = &instance;
+    }
+}
+
 PMState state = PMState::NotSet;
 volatile bool wakeRequested = false;
 unsigned long bleStartTime = 0;
@@ -62,15 +74,21 @@ void loopState() {
             loopCounter = 0;
         }
     } else if(state == PMState::Idle) {
-        if (wakeRequested) {
+        if(!wakeRequested) {
+            ensureWakeEventsInitialized();
+            // Block indefinitely until the motion ISR sets WAKE_EVENT_FLAG.
+            // Allows Mbed OS idle thread to enter tickless System-ON sleep
+            // and resume right here without resetting the MCU.
+            wakeEvents->wait_any(WAKE_EVENT_FLAG, osWaitForever, true);
+        }
+
+        if(wakeRequested) {
             wakeRequested = false;
+            if(wakeEvents) {
+                wakeEvents->clear(WAKE_EVENT_FLAG);
+            }
             DEBUG_PRINTLN("Motion detected - waking up!");
             enterAdvertising();
-        } else {
-            #if defined(NRF_POWER)
-            NRF_POWER->TASKS_LOWPWR = 1;
-            #endif
-            delay(100); // Allow RTOS to enter tickless low-power sleep
         }
     } else {
         delay(10);
@@ -80,6 +98,9 @@ void loopState() {
 static void onMotionDetected() {
     if (state == PMState::Idle) {
         wakeRequested = true;
+        if (wakeEvents) {
+            wakeEvents->set(WAKE_EVENT_FLAG);
+        }
     }
 }
 
@@ -95,11 +116,13 @@ void enterIdle() {
     disableBLEAdvertising();
     disablePowerMeasurement();
 
+    ensureWakeEventsInitialized();
     imu.enableWakeOnMotion(onMotionDetected);
     changeState(PMState::Idle);
 
     // Clear any spurious interrupt triggered during reconfiguration or the sleep delay
     wakeRequested = false;
+    wakeEvents->clear(WAKE_EVENT_FLAG);
 }
 
 void enterAdvertising() {
