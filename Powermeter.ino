@@ -10,7 +10,7 @@
 #include <Arduino.h>
 
 #include "src/hal/board_config.h"
-#include "src/hal/debug_serial.h"
+#include "src/debug/debug_serial.h"
 #include "src/ble/ble_communication.h"
 #include "src/core/power_measurement.h"
 #include "src/core/state_management.h"

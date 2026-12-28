@@ -1,7 +1,9 @@
 #pragma once
 #include <Arduino.h>
+#include "debug_config.h"
+
+#if DEBUG_VIA_BLE
 #include <ArduinoBLE.h>
-#include "../hal/debug_config.h"
 
 void enableDebugBLEAdvertising();
 
@@ -16,3 +18,13 @@ void updateDebugCharacteristic(
     float torque, float powerInstant, float powerFiltered,
     uint16_t crankRevolutions, uint16_t lastCrankTimestamp
 );
+#else
+inline void enableDebugBLEAdvertising() {}
+
+inline void updateDebugCharacteristic(
+    float, float, float,
+    float, float, float, float,
+    float, float, float,
+    uint16_t, uint16_t
+) {}
+#endif

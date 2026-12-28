@@ -1,5 +1,5 @@
 #include "imu_lsm6ds3.h"
-#include "../../hal/debug_serial.h"
+#include "../../debug/debug_serial.h"
 
 #if defined(BOARD_XIAO_BLE_SENSE)
 

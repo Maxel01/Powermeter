@@ -1,6 +1,6 @@
 #include "ble_communication.h"
-#include "ble_debug_communication.h"
-#include "../hal/debug_serial.h"
+#include "../debug/debug_ble.h"
+#include "../debug/debug_serial.h"
 
 // BLE Service & Characteristics
 BLEService cyclingPowerService("1818"); // Cycling Power Service

@@ -1,5 +1,5 @@
 #include "load_cell.h"
-#include "../hal/debug_serial.h"
+#include "../debug/debug_serial.h"
 
 LoadCell* LoadCell::s_instances[2] = {nullptr, nullptr};
 

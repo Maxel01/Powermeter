@@ -1,5 +1,5 @@
 #include "imu_bmi270.h"
-#include "../../hal/debug_serial.h"
+#include "../../debug/debug_serial.h"
 
 #if defined(ARDUINO_ARDUINO_NANO33BLE) || defined(TARGET_ARDUINO_NANO33BLE) || defined(BOARD_NANO_33_BLE)
 

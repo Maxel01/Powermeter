@@ -1,6 +1,6 @@
 #include "state_management.h"
 #include "../hal/board_config.h"
-#include "../hal/debug_serial.h"
+#include "../debug/debug_serial.h"
 #include "../ui/status_led.h"
 
 #include <rtos.h>

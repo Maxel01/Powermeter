@@ -1,5 +1,6 @@
-#include "BLEProperty.h"
-#include "ble_debug_communication.h"
+#include "debug_ble.h"
+
+#if DEBUG_VIA_BLE
 
 // ==============================================================================
 // Debug BLE Service & Characteristic Constants
@@ -13,11 +14,9 @@ BLEService debugService(UUID_DEBUG_SERVICE);
 BLECharacteristic debugCharacteristic(UUID_DEBUG_CHARACTERISTIC, BLENotify, DEBUG_PAYLOAD_SIZE);
 
 static bool bleInitialized = false;
+static int counter = 0;
 
 void enableDebugBLEAdvertising() {
-    if (!DEBUG_VIA_BLE) {
-        return;
-    }
     if (!bleInitialized) {
         debugService.addCharacteristic(debugCharacteristic);
         BLE.addService(debugService);
@@ -29,15 +28,13 @@ void enableDebugBLEAdvertising() {
     }
 }
 
-static int counter = 0;
-
 void updateDebugCharacteristic(
     float omega, float accAngle, float crankAngle,
     float fLeft, float fRight, float fLeftPrev, float fLeftNext,
     float torque, float powerInstant, float powerFiltered,
     uint16_t crankRevolutions, uint16_t lastCrankTimestamp
 ) {
-    if (!DEBUG_VIA_BLE || !bleInitialized) {
+    if (!bleInitialized || !debugCharacteristic.subscribed()) {
         return;
     }
     if (counter++ % DEBUG_SEND_EVERY_N_STEPS != 0) return;
@@ -63,3 +60,5 @@ void updateDebugCharacteristic(
 
     debugCharacteristic.writeValue(buf, sizeof(buf));
 }
+
+#endif

@@ -3,7 +3,7 @@
 #include "cadence_tracker.h"
 #include "power_calculator.h"
 #include "../ble/ble_communication.h"
-#include "../ble/ble_debug_communication.h"
+#include "../debug/debug_ble.h"
 
 // Physical & timing constants
 const float CRANK_LENGTH_M     = 0.175f; // 175 mm
