@@ -12,7 +12,7 @@ ImuLsm6ds3::ImuLsm6ds3(uint8_t address)
     // Must match full-scale ranges written in enableMeasurement(), since
     // lsm.readFloatAccel*/readFloatGyro* scale raw values using these fields.
     lsm.settings.accelRange = 4;   // ±4g
-    lsm.settings.gyroRange = 2000; // ±2000 dps
+    lsm.settings.gyroRange = 1000; // ±1000 dps (~166.7 RPM max)
 }
 
 bool ImuLsm6ds3::begin() {
@@ -64,11 +64,11 @@ void ImuLsm6ds3::enableMeasurement() {
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL6_C, ctrl6 & ~LSM6DS3_ACC_GYRO_LP_XL_ENABLED);
 
     // Fast register write (~0.1 ms, without re-running full beginCore delay)
-    // 208 Hz, ±4g Accelerometer, 100 Hz Anti-Aliasing Filter
-    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_208Hz | LSM6DS3_ACC_GYRO_FS_XL_4g | LSM6DS3_ACC_GYRO_BW_XL_100Hz);
+    // 104 Hz, ±4g Accelerometer, 50 Hz Anti-Aliasing Filter
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_104Hz | LSM6DS3_ACC_GYRO_FS_XL_4g | LSM6DS3_ACC_GYRO_BW_XL_50Hz);
 
-    // 208 Hz, ±2000 dps Gyroscope
-    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, LSM6DS3_ACC_GYRO_ODR_G_208Hz | LSM6DS3_ACC_GYRO_FS_G_2000dps);
+    // 104 Hz, ±1000 dps Gyroscope
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, LSM6DS3_ACC_GYRO_ODR_G_104Hz | LSM6DS3_ACC_GYRO_FS_G_1000dps);
 
     // Disable wake-up routing on INT1 and embedded interrupt engine
     lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_DISABLED);

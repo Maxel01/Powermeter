@@ -3,7 +3,7 @@
 
 #if defined(ARDUINO_ARDUINO_NANO33BLE) || defined(TARGET_ARDUINO_NANO33BLE) || defined(BOARD_NANO_33_BLE)
 
-#define GYRO_RANGE (BMI2_GYR_RANGE_2000)
+#define GYRO_RANGE (BMI2_GYR_RANGE_1000)
 #define GYRO_SCALE (1 << GYRO_RANGE)
 
 ImuBmi270::ImuBmi270(TwoWire& wire)
