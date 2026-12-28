@@ -308,7 +308,7 @@
   </div>
 
   <div class="mode-row">
-    <button id="modeDebugBtn" class="mode-btn active" type="button">Debug (25 Hz)</button>
+    <button id="modeDebugBtn" class="mode-btn active" type="button">Debug</button>
     <button id="modeCyclingBtn" class="mode-btn" type="button">Cycling (2A63)</button>
   </div>
 
@@ -397,6 +397,8 @@
     const CYCLING_CSV_HEADER =
       "timestamp,flags,instantaneousPower,pedalPowerBalance,crankRevolutions,lastCrankTimestamp";
 
+    const DEBUG_SAMPLE_SIZE = 44;
+    const DEBUG_SAMPLE_DT_S = 0.01;
     const CHART_WINDOW_S = 10;
     const CHART_RENDER_INTERVAL_MS = 66; // ~15 FPS
     const RECONNECT_DELAY_MS = 2500;
@@ -581,22 +583,29 @@
     // Decoders (matching tools/ble/ble.py)
     // =========================================================================
     function decodeDebugPacket(dv) {
-      if (dv.byteLength < 44) return null;
-      return {
-        timestamp: Date.now() / 1000,
-        omega: dv.getFloat32(0, true),
-        accAngle: dv.getFloat32(4, true),
-        crankAngle: dv.getFloat32(8, true),
-        fLeft: dv.getFloat32(12, true),
-        fRight: dv.getFloat32(16, true),
-        fLeftPrev: dv.getFloat32(20, true),
-        fLeftNext: dv.getFloat32(24, true),
-        torque: dv.getFloat32(28, true),
-        powerInstant: dv.getFloat32(32, true),
-        powerFiltered: dv.getFloat32(36, true),
-        crankRevolutions: dv.getUint16(40, true),
-        lastCrankTimestamp: dv.getUint16(42, true),
-      };
+      const count = Math.floor(dv.byteLength / DEBUG_SAMPLE_SIZE);
+      if (count === 0) return [];
+      const nowS = Date.now() / 1000;
+      const packets = [];
+      for (let i = 0; i < count; i++) {
+        const base = i * DEBUG_SAMPLE_SIZE;
+        packets.push({
+          timestamp: nowS - (count - 1 - i) * DEBUG_SAMPLE_DT_S,
+          omega: dv.getFloat32(base + 0, true),
+          accAngle: dv.getFloat32(base + 4, true),
+          crankAngle: dv.getFloat32(base + 8, true),
+          fLeft: dv.getFloat32(base + 12, true),
+          fRight: dv.getFloat32(base + 16, true),
+          fLeftPrev: dv.getFloat32(base + 20, true),
+          fLeftNext: dv.getFloat32(base + 24, true),
+          torque: dv.getFloat32(base + 28, true),
+          powerInstant: dv.getFloat32(base + 32, true),
+          powerFiltered: dv.getFloat32(base + 36, true),
+          crankRevolutions: dv.getUint16(base + 40, true),
+          lastCrankTimestamp: dv.getUint16(base + 42, true),
+        });
+      }
+      return packets;
     }
 
     function decodeCyclingPacket(dv) {
@@ -785,60 +794,76 @@
     // =========================================================================
     function handleNotification(event) {
       const dv = event.target.value;
-      const pkt = mode === "debug" ? decodeDebugPacket(dv) : decodeCyclingPacket(dv);
-      if (!pkt) return;
+      let packets;
+      if (mode === "debug") {
+        packets = decodeDebugPacket(dv);
+      } else {
+        const single = decodeCyclingPacket(dv);
+        packets = single ? [single] : [];
+      }
+      if (packets.length === 0) return;
 
-      const wallS = pkt.timestamp;
-      recentTimestamps.push(wallS);
-      while (recentTimestamps.length > 1 && wallS - recentTimestamps[0] > 2.0) {
+      let latestRpm = crankRpm;
+      for (const pkt of packets) {
+        const wallS = pkt.timestamp;
+        recentTimestamps.push(wallS);
+        latestRpm = updateCrankCadence(pkt.crankRevolutions, pkt.lastCrankTimestamp, wallS);
+
+        if (isRecording) {
+          if (recordStartMs === null) recordStartMs = Date.now();
+          csvRows.push(packetToCsvLine(pkt));
+        }
+
+        if (mode === "debug") {
+          chartSamples.push({ t: wallS, power: pkt.powerFiltered, second: pkt.fLeft });
+        } else {
+          chartSamples.push({ t: wallS, power: pkt.instantaneousPower, second: latestRpm });
+        }
+      }
+
+      const latest = packets[packets.length - 1];
+      const latestWallS = latest.timestamp;
+      while (recentTimestamps.length > 1 && latestWallS - recentTimestamps[0] > 2.0) {
         recentTimestamps.shift();
       }
       const rateHz =
-        recentTimestamps.length >= 2 && wallS > recentTimestamps[0]
-          ? (recentTimestamps.length - 1) / (wallS - recentTimestamps[0])
+        recentTimestamps.length >= 2 && latestWallS > recentTimestamps[0]
+          ? (recentTimestamps.length - 1) / (latestWallS - recentTimestamps[0])
           : 0.0;
 
-      const rpm = updateCrankCadence(pkt.crankRevolutions, pkt.lastCrankTimestamp, wallS);
-
-      if (isRecording) {
-        if (recordStartMs === null) recordStartMs = Date.now();
-        csvRows.push(packetToCsvLine(pkt));
+      if (isRecording && csvRows.length > 0) {
         saveBtn.disabled = false;
         clearBtn.disabled = false;
       }
 
       if (mode === "debug") {
-        const omegaRpm = (pkt.omega * 60.0) / (2.0 * Math.PI);
-        const angleDeg = (((pkt.crankAngle * 180.0) / Math.PI) % 360 + 360) % 360;
+        const omegaRpm = (latest.omega * 60.0) / (2.0 * Math.PI);
+        const angleDeg = (((latest.crankAngle * 180.0) / Math.PI) % 360 + 360) % 360;
 
-        el("valPower").textContent = `${pkt.powerFiltered.toFixed(1)} W`;
-        el("subPower").textContent = `Instant: ${pkt.powerInstant.toFixed(1)} W`;
+        el("valPower").textContent = `${latest.powerFiltered.toFixed(1)} W`;
+        el("subPower").textContent = `Instant: ${latest.powerInstant.toFixed(1)} W`;
         el("valCadence").textContent = `${omegaRpm.toFixed(1)} RPM`;
-        el("subCadence").textContent = `Crank: ${rpm.toFixed(1)} RPM`;
-        el("valForce").textContent = `${pkt.fLeft.toFixed(1)} N`;
-        el("subForce").textContent = `Rechts: ${pkt.fRight.toFixed(1)} N`;
-        el("valTorque").textContent = `${pkt.torque.toFixed(2)} Nm`;
-        el("subTorque").textContent = `omega: ${pkt.omega.toFixed(2)} rad/s`;
+        el("subCadence").textContent = `Crank: ${latestRpm.toFixed(1)} RPM`;
+        el("valForce").textContent = `${latest.fLeft.toFixed(1)} N`;
+        el("subForce").textContent = `Rechts: ${latest.fRight.toFixed(1)} N`;
+        el("valTorque").textContent = `${latest.torque.toFixed(2)} Nm`;
+        el("subTorque").textContent = `omega: ${latest.omega.toFixed(2)} rad/s`;
         el("valAngle").textContent = `${angleDeg.toFixed(0)}°`;
-        el("subRevs").textContent = `Revs: ${pkt.crankRevolutions}`;
-
-        chartSamples.push({ t: wallS, power: pkt.powerFiltered, second: pkt.fLeft });
+        el("subRevs").textContent = `Revs: ${latest.crankRevolutions}`;
       } else {
-        el("valPower").textContent = `${pkt.instantaneousPower} W`;
-        el("subPower").textContent = `Flags: 0x${pkt.flags.toString(16)}`;
-        el("valCadence").textContent = `${rpm.toFixed(1)} RPM`;
+        el("valPower").textContent = `${latest.instantaneousPower} W`;
+        el("subPower").textContent = `Flags: 0x${latest.flags.toString(16)}`;
+        el("valCadence").textContent = `${latestRpm.toFixed(1)} RPM`;
         el("subCadence").textContent = "Aus Crank-Events";
-        el("valForce").textContent = pkt.pedalPowerBalance === null ? "-- %" : `${pkt.pedalPowerBalance.toFixed(1)} %`;
+        el("valForce").textContent = latest.pedalPowerBalance === null ? "-- %" : `${latest.pedalPowerBalance.toFixed(1)} %`;
         el("subForce").textContent = "Links-Anteil";
         el("valTorque").textContent = "-- Nm";
         el("subTorque").textContent = "Nur im Debug-Mode";
         el("valAngle").textContent = "--°";
-        el("subRevs").textContent = `Revs: ${pkt.crankRevolutions === null ? "--" : pkt.crankRevolutions}`;
-
-        chartSamples.push({ t: wallS, power: pkt.instantaneousPower, second: rpm });
+        el("subRevs").textContent = `Revs: ${latest.crankRevolutions === null ? "--" : latest.crankRevolutions}`;
       }
 
-      while (chartSamples.length > 1 && wallS - chartSamples[0].t > CHART_WINDOW_S) {
+      while (chartSamples.length > 1 && latestWallS - chartSamples[0].t > CHART_WINDOW_S) {
         chartSamples.shift();
       }
 
@@ -892,7 +917,7 @@
 
       isConnected = true;
       setConnectionStatus("connected", "Verbunden");
-      addLog(`Verbunden (${mode === "debug" ? "Debug 25 Hz" : "Cycling 2A63"}).`);
+      addLog(`Verbunden (${mode === "debug" ? "Debug" : "Cycling 2A63"}).`);
 
       if (!isRecording) {
         isRecording = true;

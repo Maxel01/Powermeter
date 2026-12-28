@@ -34,9 +34,12 @@ CYCLING_POWER_MEASUREMENT_UUID = "2A63"
 SERVICE_UUID = DEBUG_SERVICE_UUID if USE_DEBUG_MODE else CYCLING_POWER_SERVICE_UUID
 CHARACTERISTIC_UUID = DEBUG_CHARACTERISTIC_UUID if USE_DEBUG_MODE else CYCLING_POWER_MEASUREMENT_UUID
 
-SAMPLE_RATE_HZ = 25
+SAMPLE_RATE_HZ = 100
 WINDOW_SECONDS = 5
 MAX_POINTS = SAMPLE_RATE_HZ * WINDOW_SECONDS
+
+DEBUG_SAMPLE_SIZE = 44
+DEBUG_SAMPLE_DT_S = 0.01
 
 CALIBRATION_DURATION_S = 30.0
 CALIBRATION_DEFAULT_MASS_KG = 10.0
@@ -108,31 +111,38 @@ class DataLogger:
 
 # ---------------------------------------------------------------------------
 
-def decode_debug_packet(data: bytearray):
-    if len(data) < 44:
-        return None
+def decode_debug_packet(data: bytearray) -> list[dict]:
+    """Entpackt 1..N aufeinanderfolgende 44-Byte-Samples aus einer BLE-Notification."""
+    count = len(data) // DEBUG_SAMPLE_SIZE
+    if count == 0:
+        return []
 
-    # New 44-byte structure:
+    now = time.time()
+    packets = []
+    # 44-byte structure per sample:
     # [0..11]   3 floats: Angles & Angular Velocity (omega, accAngle, crankAngle)
     # [12..27]  4 floats: Forces (fLeft, fRight, fLeftPrev, fLeftNext)
     # [28..39]  3 floats: Torque, Instant Power, Filtered Power
     # [40..43]  2 uint16: Revolutions, Timestamp
-    packet = {
-        "omega": struct.unpack_from("<f", data, 0)[0],
-        "accAngle": struct.unpack_from("<f", data, 4)[0],
-        "crankAngle": struct.unpack_from("<f", data, 8)[0],
-        "fLeft": struct.unpack_from("<f", data, 12)[0],
-        "fRight": struct.unpack_from("<f", data, 16)[0],
-        "fLeftPrev": struct.unpack_from("<f", data, 20)[0],
-        "fLeftNext": struct.unpack_from("<f", data, 24)[0],
-        "torque": struct.unpack_from("<f", data, 28)[0],
-        "powerInstant": struct.unpack_from("<f", data, 32)[0],
-        "powerFiltered": struct.unpack_from("<f", data, 36)[0],
-        "crankRevolutions": struct.unpack_from("<H", data, 40)[0],
-        "lastCrankTimestamp": struct.unpack_from("<H", data, 42)[0],
-        "timestamp": time.time(),
-    }
-    return packet
+    for i in range(count):
+        base = i * DEBUG_SAMPLE_SIZE
+        sample_ts = now - (count - 1 - i) * DEBUG_SAMPLE_DT_S
+        packets.append({
+            "omega": struct.unpack_from("<f", data, base + 0)[0],
+            "accAngle": struct.unpack_from("<f", data, base + 4)[0],
+            "crankAngle": struct.unpack_from("<f", data, base + 8)[0],
+            "fLeft": struct.unpack_from("<f", data, base + 12)[0],
+            "fRight": struct.unpack_from("<f", data, base + 16)[0],
+            "fLeftPrev": struct.unpack_from("<f", data, base + 20)[0],
+            "fLeftNext": struct.unpack_from("<f", data, base + 24)[0],
+            "torque": struct.unpack_from("<f", data, base + 28)[0],
+            "powerInstant": struct.unpack_from("<f", data, base + 32)[0],
+            "powerFiltered": struct.unpack_from("<f", data, base + 36)[0],
+            "crankRevolutions": struct.unpack_from("<H", data, base + 40)[0],
+            "lastCrankTimestamp": struct.unpack_from("<H", data, base + 42)[0],
+            "timestamp": sample_ts,
+        })
+    return packets
 
 
 def decode_cycling_power_measurement(data: bytearray):
@@ -198,14 +208,17 @@ async def ble_worker(address: str, service_uuid: str, char_uuid: str, stop_event
 
         def notification_handler(sender, data: bytearray):
             if USE_DEBUG_MODE:
-                decoded = decode_debug_packet(data)
+                for decoded in decode_debug_packet(data):
+                    sample_queue.put(decoded)
+                    if log_queue is not None:
+                        log_queue.put(decoded)
             else:
                 decoded = decode_cycling_power_measurement(data)
-            if decoded is None:
-                return
-            sample_queue.put(decoded)
-            if log_queue is not None:
-                log_queue.put(decoded)
+                if decoded is None:
+                    return
+                sample_queue.put(decoded)
+                if log_queue is not None:
+                    log_queue.put(decoded)
 
         await client.start_notify(char_uuid, notification_handler)
         print("Warte auf BLE-Notifications... Fenster schließen oder Ctrl+C zum Beenden.")
@@ -472,7 +485,7 @@ class LivePlotter:
         self.cal_status_text = None
 
         if USE_DEBUG_MODE:
-            title = "Live BLE Debug Data (25 Hz)"
+            title = "Live BLE Debug Data"
             self.fig, axes = plt.subplots(3, 1, figsize=(12, 9.5), sharex=True)
             ax0, ax1, ax2 = axes
             self.axes = [ax0, ax1, ax2]
