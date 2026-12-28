@@ -69,8 +69,12 @@ void loopState() {
                 updateBatteryLevel(getBatteryLevel());
             }
 
-            DEBUG_PRINTLN("BLE");
-            DEBUG_PRINTLN(loopCounter * 4);  // print outside the fast measurement loop
+            DEBUG_PRINT("[BLE] CPS sent | Loop: ");
+            DEBUG_PRINT(loopCounter * (1000UL / BLE_INTERVAL_MS));
+            DEBUG_PRINT(" Hz | Power: ");
+            DEBUG_PRINT((int16_t)powerFiltered);
+            DEBUG_PRINT(" W | Rev: ");
+            DEBUG_PRINTLN(crankRevolutions);
             loopCounter = 0;
         }
     } else if(state == PMState::Idle) {

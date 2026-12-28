@@ -1,4 +1,5 @@
 #include "debug_ble.h"
+#include "debug_serial.h"
 
 #if DEBUG_VIA_BLE
 
@@ -59,6 +60,13 @@ void updateDebugCharacteristic(
     memcpy(&buf[42], &lastCrankTimestamp, 2);
 
     debugCharacteristic.writeValue(buf, sizeof(buf));
+    DEBUG_PRINT("[BLE Debug] TX | P: ");
+    DEBUG_PRINT(powerFiltered, 1);
+    DEBUG_PRINT(" W | FL: ");
+    DEBUG_PRINT(fLeft, 1);
+    DEBUG_PRINT(" N | FR: ");
+    DEBUG_PRINT(fRight, 1);
+    DEBUG_PRINTLN(" N");
 }
 
 #endif
