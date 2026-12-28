@@ -2,23 +2,21 @@ import asyncio
 import csv
 import math
 import queue
+import signal
 import statistics
 import struct
 import threading
 import time
-import tkinter as tk
 from collections import deque
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
+import pyqtgraph as pg
 from bleak import BleakClient, BleakScanner
+from PySide6 import QtCore, QtWidgets
 
-import matplotlib
-matplotlib.use("TkAgg")
-matplotlib.rcParams["path.simplify"] = True
-matplotlib.rcParams["path.simplify_threshold"] = 0.5
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
-from matplotlib.figure import Figure
+pg.setConfigOptions(antialias=True, background="#0f172a", foreground="#e2e8f0")
 
 TARGET_DEVICE_NAME = "BikePowermeter-Test"
 TARGET_ADDRESS = None  # z. B. "A4:DE:12:27:A7:C2"
@@ -44,8 +42,7 @@ MAX_POINTS = SAMPLE_RATE_HZ * WINDOW_SECONDS
 DEBUG_SAMPLE_SIZE = 44
 DEBUG_SAMPLE_DT_S = 0.01
 
-UI_POLL_MS = 10               # Native Tk queue/HUD poll (100 Hz, <0.1 ms when idle)
-Y_SHRINK_COOLDOWN_S = 2.0      # Hysterese vor erneutem Verkleinern der Y-Achse
+UI_POLL_MS = 10               # Qt queue/HUD/plot poll (100 Hz max)
 
 CALIBRATION_DURATION_S = 30.0
 CALIBRATION_DEFAULT_MASS_KG = 10.0
@@ -498,87 +495,91 @@ class CalibrationManager:
         return "\n".join(lines)
 
 
+class _PlotWindow(QtWidgets.QWidget):
+    def __init__(self, on_close):
+        super().__init__()
+        self._on_close_cb = on_close
+
+    def closeEvent(self, event):
+        self._on_close_cb()
+        event.accept()
+
+
 class LivePlotter:
     def __init__(self, stop_event: threading.Event):
         self.stop_event = stop_event
         self.closed = False
         self.has_new_data = False
-        self.next_plot_mono = 0.0
         self.plot_frame_times = deque()
 
         self.cadence = CrankCadenceTracker()
         self.cal = CalibrationManager()
         self.last_packet = None
-        self.autoscale_groups = []
-        self.axis_lines = []
-        self._backgrounds = {}
-        self._last_full_draw_mono = 0.0
-        self.lines = {}
-        self.angle_fields = set()
+        self.plots: list[pg.PlotItem] = []
+        self.autoscale_vbs: list[pg.ViewBox] = []
+        self._right_vbs: list[pg.ViewBox] = []
+        self._resize_callbacks = []
+        self.lines: dict[str, pg.PlotDataItem] = {}
+        self.angle_fields: set[str] = set()
         self.btn_zero = None
         self.btn_load = None
         self.entry_mass = None
-        self.mass_var = None
-        self.cal_status_var = None
+        self.cal_status_label = None
+        self.cb_auto_y = None
+        self.btn_reset_x = None
+
+        self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
         title = "Live BLE Debug Data" if USE_DEBUG_MODE else "Live Cycling Power Measurement (2A63)"
-        self.root = tk.Tk()
-        self.root.title(title)
-        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.win = _PlotWindow(self._on_close)
+        self.win.setWindowTitle(title)
+        self.win.resize(1280, 880 if USE_DEBUG_MODE else 700)
+        self.win.setStyleSheet("""
+            QWidget {
+                background-color: #0f172a;
+                color: #e2e8f0;
+            }
+            QPushButton {
+                background-color: #1e293b;
+                color: #f8fafc;
+                border: 1px solid #334155;
+                border-radius: 4px;
+                padding: 5px 12px;
+            }
+            QPushButton:hover {
+                background-color: #334155;
+            }
+            QLineEdit {
+                background-color: #1e293b;
+                color: #f8fafc;
+                border: 1px solid #334155;
+                border-radius: 4px;
+                padding: 4px 6px;
+            }
+            QCheckBox {
+                color: #e2e8f0;
+                spacing: 6px;
+            }
+        """)
 
-        # Native Tk HUD bar (updates instantly without redrawing the plot)
-        self.hud_var = tk.StringVar(value="Warte auf Daten...")
-        hud_label = tk.Label(
-            self.root,
-            textvariable=self.hud_var,
-            font=("Consolas", 10),
-            bg="#f0f2f5",
-            fg="#111827",
-            relief=tk.GROOVE,
-            bd=1,
-            padx=8,
-            pady=5,
+        main_layout = QtWidgets.QVBoxLayout(self.win)
+        main_layout.setContentsMargins(8, 8, 8, 8)
+        main_layout.setSpacing(6)
+
+        # Top HUD bar
+        self.hud_label = QtWidgets.QLabel("Warte auf Daten...")
+        self.hud_label.setStyleSheet(
+            "font-family: Consolas, monospace; font-size: 10pt; "
+            "background-color: #1e293b; color: #f8fafc; "
+            "border: 1px solid #334155; border-radius: 4px; padding: 6px 10px;"
         )
-        hud_label.pack(side=tk.TOP, fill=tk.X, padx=6, pady=(6, 2))
+        main_layout.addWidget(self.hud_label)
 
-        # Native Tk calibration bar (packed BEFORE canvas so it is never clipped)
-        if USE_DEBUG_MODE:
-            cal_frame = tk.Frame(self.root, padx=6, pady=6)
-            cal_frame.pack(side=tk.BOTTOM, fill=tk.X)
-
-            self.btn_zero = tk.Button(
-                cal_frame, text="1. Nullpunkt (30s)", width=20, command=self._on_zero_clicked
-            )
-            self.btn_zero.pack(side=tk.LEFT, padx=(0, 8))
-
-            tk.Label(cal_frame, text="Last [kg]:").pack(side=tk.LEFT)
-            self.mass_var = tk.StringVar(value=f"{CALIBRATION_DEFAULT_MASS_KG:g}")
-            self.entry_mass = tk.Entry(cal_frame, textvariable=self.mass_var, width=8)
-            self.entry_mass.pack(side=tk.LEFT, padx=(4, 8))
-
-            self.btn_load = tk.Button(
-                cal_frame, text="2. Last messen (30s)", width=20, command=self._on_load_clicked
-            )
-            self.btn_load.pack(side=tk.LEFT, padx=(0, 10))
-
-            self.cal_status_var = tk.StringVar(value="Kalibrierung: bereit")
-            tk.Label(
-                cal_frame,
-                textvariable=self.cal_status_var,
-                font=("Consolas", 9),
-                anchor="w",
-            ).pack(side=tk.LEFT, fill=tk.X, expand=True)
-
-        # Embedded Matplotlib Figure (no pyplot / no plt.pause overhead)
-        self.fig = Figure(figsize=(12, 8.6 if USE_DEBUG_MODE else 6.8), dpi=100)
+        # Real-time pyqtgraph canvas
+        self.graphics = pg.GraphicsLayoutWidget()
+        main_layout.addWidget(self.graphics, stretch=1)
 
         if USE_DEBUG_MODE:
-            ax0 = self.fig.add_subplot(3, 1, 1)
-            ax1 = self.fig.add_subplot(3, 1, 2, sharex=ax0)
-            ax2 = self.fig.add_subplot(3, 1, 3, sharex=ax0)
-            self.axes = [ax0, ax1, ax2]
-
-            # Subplot 1: Angles [°] (left) + omega [rad/s] (right)
             self.data = {
                 "time": deque(maxlen=MAX_POINTS),
                 "accAngle": deque(maxlen=MAX_POINTS),
@@ -592,69 +593,75 @@ class LivePlotter:
             }
             self.angle_fields = {"accAngle", "crankAngle"}
 
-            l_acc, = ax0.plot([], [], color="tab:blue", alpha=0.7, linewidth=1.5, label="accAngle [°]", animated=True)
-            l_crank, = ax0.plot([], [], color="tab:orange", linewidth=2.0, label="crankAngle [°]", animated=True)
-            ax0.set_title("Angles & Angular Velocity")
-            ax0.set_ylabel("Angle [°]")
-            ax0.set_ylim(-5, 365)
-            ax0.set_yticks([0, 90, 180, 270, 360])
-            ax0.grid(True, alpha=0.4)
+            # Subplot 1: Angles [°] (left) + omega [rad/s] (right)
+            p0 = self.graphics.addPlot(row=0, col=0, title="Angles & Angular Velocity")
+            p0.setLabel("left", "Angle [°]")
+            p0.setYRange(-5, 365, padding=0)
+            p0.enableAutoRange(axis=pg.ViewBox.YAxis, enable=False)
+            p0.getAxis("left").setTicks([[(v, str(v)) for v in (0, 90, 180, 270, 360)]])
+            legend0 = p0.addLegend(offset=(10, 10), colCount=3)
 
-            ax0_r = ax0.twinx()
-            l_omega, = ax0_r.plot([], [], color="tab:green", linewidth=1.8, linestyle="--", label="omega [rad/s]", animated=True)
-            ax0_r.axhline(0, color="gray", linewidth=0.8, alpha=0.5)
-            ax0_r.set_ylabel("omega [rad/s]", color="tab:green")
-            ax0_r.set_ylim(-2, 12)
-            ax0_r.tick_params(axis="y", labelcolor="tab:green")
-            ax0.legend([l_acc, l_crank, l_omega], [l.get_label() for l in (l_acc, l_crank, l_omega)], loc="upper left", ncol=3, fontsize=9)
+            l_acc = p0.plot(pen=pg.mkPen((96, 165, 250, 180), width=1), name="accAngle [°]", connect="finite")
+            l_crank = p0.plot(pen=pg.mkPen("#fb923c", width=1), name="crankAngle [°]", connect="finite")
+
+            p0_r = self._create_right_axis(p0, "omega [rad/s]", "#4ade80")
+            self._add_zero_line(p0_r)
+            l_omega = pg.PlotDataItem(
+                pen=pg.mkPen("#4ade80", width=1),
+                name="omega [rad/s]",
+            )
+            p0_r.addItem(l_omega)
+            legend0.addItem(l_omega, "omega [rad/s]")
+            p0_r.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
+
             self.lines["accAngle"] = l_acc
             self.lines["crankAngle"] = l_crank
             self.lines["omega"] = l_omega
-            self.axis_lines.extend([(ax0, l_acc), (ax0, l_crank), (ax0_r, l_omega)])
-            self.autoscale_groups.append((ax0_r, ["omega"], 2.0))
+            self.plots.append(p0)
+            self.autoscale_vbs.append(p0_r)
 
             # Subplot 2: Forces [N] (left) + Torque [Nm] (right)
-            l_fl, = ax1.plot([], [], color="tab:blue", linewidth=1.8, label="fLeft [N]", animated=True)
-            l_fr, = ax1.plot([], [], color="tab:orange", linewidth=1.8, label="fRight [N]", animated=True)
-            ax1.axhline(0, color="gray", linewidth=0.8, alpha=0.5)
-            ax1.set_title("Forces & Torque")
-            ax1.set_ylabel("Force [N]")
-            ax1.set_ylim(-20, 150)
-            ax1.grid(True, alpha=0.4)
+            p1 = self.graphics.addPlot(row=1, col=0, title="Forces & Torque")
+            p1.setXLink(p0)
+            p1.setLabel("left", "Force [N]")
+            self._add_zero_line(p1)
+            legend1 = p1.addLegend(offset=(10, 10), colCount=3)
 
-            ax1_r = ax1.twinx()
-            l_torque, = ax1_r.plot([], [], color="tab:red", linewidth=1.8, linestyle="--", label="torque [Nm]", animated=True)
-            ax1_r.set_ylabel("Torque [Nm]", color="tab:red")
-            ax1_r.set_ylim(-5, 30)
-            ax1_r.tick_params(axis="y", labelcolor="tab:red")
-            ax1.legend([l_fl, l_fr, l_torque], [l.get_label() for l in (l_fl, l_fr, l_torque)], loc="upper left", ncol=3, fontsize=9)
+            l_fl = p1.plot(pen=pg.mkPen("#60a5fa", width=1), name="fLeft [N]")
+            l_fr = p1.plot(pen=pg.mkPen("#fb923c", width=1), name="fRight [N]")
+            p1.vb.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
+
+            p1_r = self._create_right_axis(p1, "Torque [Nm]", "#f87171")
+            l_torque = pg.PlotDataItem(
+                pen=pg.mkPen("#f87171", width=1),
+                name="torque [Nm]",
+            )
+            p1_r.addItem(l_torque)
+            legend1.addItem(l_torque, "torque [Nm]")
+            p1_r.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
+
             self.lines["fLeft"] = l_fl
             self.lines["fRight"] = l_fr
             self.lines["torque"] = l_torque
-            self.axis_lines.extend([(ax1, l_fl), (ax1, l_fr), (ax1_r, l_torque)])
-            self.autoscale_groups.extend([
-                (ax1, ["fLeft", "fRight"], 10.0),
-                (ax1_r, ["torque"], 2.0),
-            ])
+            self.plots.append(p1)
+            self.autoscale_vbs.extend([p1.vb, p1_r])
 
             # Subplot 3: Power [W]
-            l_pinst, = ax2.plot([], [], color="tab:blue", alpha=0.45, linewidth=1.2, label="powerInstant [W]", animated=True)
-            l_pfilt, = ax2.plot([], [], color="tab:red", linewidth=2.2, label="powerFiltered [W]", animated=True)
-            ax2.axhline(0, color="gray", linewidth=0.8, alpha=0.5)
-            ax2.set_title("Power")
-            ax2.set_ylabel("Power [W]")
-            ax2.set_ylim(-20, 250)
-            ax2.grid(True, alpha=0.4)
-            ax2.legend(loc="upper left", ncol=2, fontsize=9)
+            p2 = self.graphics.addPlot(row=2, col=0, title="Power")
+            p2.setXLink(p0)
+            p2.setLabel("left", "Power [W]")
+            self._add_zero_line(p2)
+            p2.addLegend(offset=(10, 10), colCount=2)
+
+            l_pinst = p2.plot(pen=pg.mkPen((96, 165, 250, 130), width=1), name="powerInstant [W]")
+            l_pfilt = p2.plot(pen=pg.mkPen("#ef4444", width=1), name="powerFiltered [W]")
+            p2.vb.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
+
             self.lines["powerInstant"] = l_pinst
             self.lines["powerFiltered"] = l_pfilt
-            self.axis_lines.extend([(ax2, l_pinst), (ax2, l_pfilt)])
-            self.autoscale_groups.append((ax2, ["powerInstant", "powerFiltered"], 20.0))
+            self.plots.append(p2)
+            self.autoscale_vbs.append(p2.vb)
         else:
-            ax0 = self.fig.add_subplot(2, 1, 1)
-            ax1 = self.fig.add_subplot(2, 1, 2, sharex=ax0)
-            self.axes = [ax0, ax1]
-
             self.data = {
                 "time": deque(maxlen=MAX_POINTS),
                 "instantaneousPower": deque(maxlen=MAX_POINTS),
@@ -662,107 +669,191 @@ class LivePlotter:
                 "pedalPowerBalance": deque(maxlen=MAX_POINTS),
             }
 
-            l_pow, = ax0.plot([], [], color="tab:blue", linewidth=2.0, label="Power [W]", animated=True)
-            ax0.axhline(0, color="gray", linewidth=0.8, alpha=0.5)
-            ax0.set_title("Power")
-            ax0.set_ylabel("Power [W]")
-            ax0.set_ylim(-20, 250)
-            ax0.grid(True, alpha=0.4)
-            ax0.legend(loc="upper left", fontsize=9)
+            # Subplot 1: Power [W]
+            p0 = self.graphics.addPlot(row=0, col=0, title="Power")
+            p0.setLabel("left", "Power [W]")
+            self._add_zero_line(p0)
+            p0.addLegend(offset=(10, 10))
+
+            l_pow = p0.plot(pen=pg.mkPen("#60a5fa", width=1), name="Power [W]")
+            p0.vb.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
+
             self.lines["instantaneousPower"] = l_pow
-            self.axis_lines.append((ax0, l_pow))
-            self.autoscale_groups.append((ax0, ["instantaneousPower"], 20.0))
+            self.plots.append(p0)
+            self.autoscale_vbs.append(p0.vb)
 
-            l_cad, = ax1.plot([], [], color="tab:green", linewidth=2.0, label="Cadence [RPM]", animated=True)
-            ax1.set_title("Cadence & Pedal Power Balance")
-            ax1.set_ylabel("Cadence [RPM]", color="tab:green")
-            ax1.set_ylim(0, 120)
-            ax1.tick_params(axis="y", labelcolor="tab:green")
-            ax1.grid(True, alpha=0.4)
+            # Subplot 2: Cadence [RPM] (left) + Balance [% L] (right)
+            p1 = self.graphics.addPlot(row=1, col=0, title="Cadence & Pedal Power Balance")
+            p1.setXLink(p0)
+            p1.setLabel("left", "Cadence [RPM]", color="#4ade80")
+            p1.getAxis("left").setPen("#4ade80")
+            p1.getAxis("left").setTextPen("#4ade80")
+            legend1 = p1.addLegend(offset=(10, 10), colCount=2)
 
-            ax1_r = ax1.twinx()
-            l_bal, = ax1_r.plot([], [], color="tab:purple", linewidth=1.8, linestyle="--", label="Balance [% L]", animated=True)
-            ax1_r.set_ylabel("Balance [% L]", color="tab:purple")
-            ax1_r.tick_params(axis="y", labelcolor="tab:purple")
-            ax1_r.set_ylim(0, 100)
-            ax1.legend([l_cad, l_bal], [l.get_label() for l in (l_cad, l_bal)], loc="upper left", ncol=2, fontsize=9)
+            l_cad = p1.plot(pen=pg.mkPen("#4ade80", width=1), name="Cadence [RPM]")
+            p1.vb.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
+
+            p1_r = self._create_right_axis(p1, "Balance [% L]", "#c084fc")
+            p1_r.setYRange(0, 100, padding=0)
+            p1_r.enableAutoRange(axis=pg.ViewBox.YAxis, enable=False)
+            l_bal = pg.PlotDataItem(
+                pen=pg.mkPen("#c084fc", width=1),
+                name="Balance [% L]",
+                connect="finite",
+            )
+            p1_r.addItem(l_bal)
+            legend1.addItem(l_bal, "Balance [% L]")
+
             self.lines["cadenceRpm"] = l_cad
             self.lines["pedalPowerBalance"] = l_bal
-            self.axis_lines.extend([(ax1, l_cad), (ax1_r, l_bal)])
-            self.autoscale_groups.append((ax1, ["cadenceRpm"], 20.0))
+            self.plots.append(p1)
+            self.autoscale_vbs.append(p1.vb)
 
-        # Fixed X-axis [-WINDOW_SECONDS, 0] avoids relayout on every frame
-        for ax in self.axes:
-            ax.set_xlim(-WINDOW_SECONDS, 0)
-        for ax in self.axes[:-1]:
-            ax.tick_params(axis="x", labelbottom=False)
-        self.axes[-1].set_xlabel("Zeit [s] (relativ zu jetzt)")
-        self.fig.tight_layout()
+        for p in self.plots:
+            p.showGrid(x=True, y=True, alpha=0.25)
+            p.setXRange(-WINDOW_SECONDS, 0, padding=0.01)
+            p.enableAutoRange(axis=pg.ViewBox.XAxis, enable=False)
+        for p in self.plots[:-1]:
+            p.getAxis("bottom").setStyle(showValues=False)
+        self.plots[-1].setLabel("bottom", "Zeit [s] (relativ zu jetzt)")
 
-        self.canvas = FigureCanvasTkAgg(self.fig, master=self.root)
-        self.canvas.mpl_connect("draw_event", self._on_draw)
-        toolbar = NavigationToolbar2Tk(self.canvas, self.root, pack_toolbar=False)
-        toolbar.update()
-        toolbar.pack(side=tk.BOTTOM, fill=tk.X)
-        self.canvas.get_tk_widget().pack(side=tk.TOP, fill=tk.BOTH, expand=True)
-        self.canvas.draw()
-        self._last_full_draw_mono = time.monotonic()
+        # Bottom calibration & view control bar
+        bottom_layout = QtWidgets.QHBoxLayout()
+        bottom_layout.setSpacing(8)
+
+        if USE_DEBUG_MODE:
+            self.btn_zero = QtWidgets.QPushButton("1. Nullpunkt (30s)")
+            self.btn_zero.setMinimumWidth(165)
+            self.btn_zero.clicked.connect(self._on_zero_clicked)
+            bottom_layout.addWidget(self.btn_zero)
+
+            bottom_layout.addWidget(QtWidgets.QLabel("Last [kg]:"))
+            self.entry_mass = QtWidgets.QLineEdit(f"{CALIBRATION_DEFAULT_MASS_KG:g}")
+            self.entry_mass.setFixedWidth(70)
+            bottom_layout.addWidget(self.entry_mass)
+
+            self.btn_load = QtWidgets.QPushButton("2. Last messen (30s)")
+            self.btn_load.setMinimumWidth(165)
+            self.btn_load.clicked.connect(self._on_load_clicked)
+            bottom_layout.addWidget(self.btn_load)
+
+            self.cal_status_label = QtWidgets.QLabel("Kalibrierung: bereit")
+            self.cal_status_label.setStyleSheet("font-family: Consolas, monospace; font-size: 9pt;")
+            bottom_layout.addWidget(self.cal_status_label, stretch=1)
+        else:
+            bottom_layout.addStretch(1)
+
+        self.cb_auto_y = QtWidgets.QCheckBox("Auto-Y")
+        self.cb_auto_y.setChecked(True)
+        self.cb_auto_y.toggled.connect(self._on_auto_y_toggled)
+        bottom_layout.addWidget(self.cb_auto_y)
+
+        self.btn_reset_x = QtWidgets.QPushButton("Reset View")
+        self.btn_reset_x.clicked.connect(self._on_reset_view)
+        bottom_layout.addWidget(self.btn_reset_x)
+
+        main_layout.addLayout(bottom_layout)
+
+        self.timer = QtCore.QTimer(self.win)
+        self.timer.timeout.connect(self._tick)
+
+    def _create_right_axis(self, plot_item: pg.PlotItem, label: str, color: str) -> pg.ViewBox:
+        plot_item.showAxis("right")
+        right_vb = pg.ViewBox()
+        plot_item.scene().addItem(right_vb)
+        right_axis = plot_item.getAxis("right")
+        right_axis.linkToView(right_vb)
+        right_vb.setXLink(plot_item)
+        right_axis.setLabel(label, color=color)
+        right_axis.setPen(color)
+        right_axis.setTextPen(color)
+
+        def update_views():
+            right_vb.setGeometry(plot_item.vb.sceneBoundingRect())
+            right_vb.linkedViewChanged(plot_item.vb, right_vb.XAxis)
+
+        plot_item.vb.sigResized.connect(update_views)
+        update_views()
+        self._right_vbs.append(right_vb)
+        self._resize_callbacks.append(update_views)
+        return right_vb
+
+    def _add_zero_line(self, target):
+        line = pg.InfiniteLine(
+            pos=0,
+            angle=0,
+            pen=pg.mkPen("#64748b", width=1, style=QtCore.Qt.PenStyle.DashLine),
+        )
+        target.addItem(line, ignoreBounds=True)
+
+    def _on_auto_y_toggled(self, checked: bool):
+        for vb in self.autoscale_vbs:
+            vb.enableAutoRange(axis=pg.ViewBox.YAxis, enable=checked)
+
+    def _on_reset_view(self):
+        for p in self.plots:
+            p.setXRange(-WINDOW_SECONDS, 0, padding=0.01)
+            p.enableAutoRange(axis=pg.ViewBox.XAxis, enable=False)
+        if self.cb_auto_y is not None and self.cb_auto_y.isChecked():
+            for vb in self.autoscale_vbs:
+                vb.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
+                vb.autoRange(padding=0.05)
 
     def _reset_calibration_buttons(self):
         if self.btn_zero is not None:
-            self.btn_zero.config(text="1. Nullpunkt (30s)")
+            self.btn_zero.setText("1. Nullpunkt (30s)")
         if self.btn_load is not None:
-            self.btn_load.config(text="2. Last messen (30s)")
+            self.btn_load.setText("2. Last messen (30s)")
 
     def _on_zero_clicked(self):
         started, msg = self.cal.start("zero")
         print(f"[Kalibrierung] {msg}")
         self._reset_calibration_buttons()
         if started and self.btn_zero is not None:
-            self.btn_zero.config(text=f"Abbrechen ({self.cal.duration_s:4.1f}s)")
-        if self.cal_status_var is not None:
-            self.cal_status_var.set(msg)
+            self.btn_zero.setText(f"Abbrechen ({self.cal.duration_s:4.1f}s)")
+        if self.cal_status_label is not None:
+            self.cal_status_label.setText(msg)
 
     def _on_load_clicked(self):
         if self.cal.active_mode == "load":
             _, msg = self.cal.start("load")
             print(f"[Kalibrierung] {msg}")
             self._reset_calibration_buttons()
-            if self.cal_status_var is not None:
-                self.cal_status_var.set(msg)
+            if self.cal_status_label is not None:
+                self.cal_status_label.setText(msg)
             return
 
-        mass_kg = parse_mass_kg(self.mass_var.get()) if self.mass_var is not None else None
+        mass_kg = parse_mass_kg(self.entry_mass.text()) if self.entry_mass is not None else None
         started, msg = self.cal.start("load", mass_kg=mass_kg)
         print(f"[Kalibrierung] {msg}")
         self._reset_calibration_buttons()
         if started and self.btn_load is not None:
-            self.btn_load.config(text=f"Abbrechen ({self.cal.duration_s:4.1f}s)")
-        if self.cal_status_var is not None:
-            self.cal_status_var.set(msg)
+            self.btn_load.setText(f"Abbrechen ({self.cal.duration_s:4.1f}s)")
+        if self.cal_status_label is not None:
+            self.cal_status_label.setText(msg)
 
     def _handle_calibration_event(self, event_info: dict):
         self._reset_calibration_buttons()
         print(self.cal.format_terminal_report(event_info))
-        if self.cal_status_var is None:
+        if self.cal_status_label is None:
             return
 
         if event_info["event"] == "empty":
             label = "Nullpunkt" if event_info["mode"] == "zero" else "Last"
-            self.cal_status_var.set(f"{label}: keine Pakete empfangen!")
+            self.cal_status_label.setText(f"{label}: keine Pakete empfangen!")
             return
 
         cal = event_info.get("calibration")
         if cal is not None:
             ch = cal["left"]
             if ch["new_scale"] is None:
-                self.cal_status_var.set(f"Delta ~ 0 | Off={ch['new_offset']}")
+                self.cal_status_label.setText(f"Delta ~ 0 | Off={ch['new_offset']}")
             else:
-                self.cal_status_var.set(f"OK! Off={ch['new_offset']} | Scale={ch['new_scale']:.6f}")
+                self.cal_status_label.setText(f"OK! Off={ch['new_offset']} | Scale={ch['new_scale']:.6f}")
         elif event_info["mode"] == "zero":
-            self.cal_status_var.set(f"Nullpunkt OK (L={event_info['stats']['left_mean']:.1f})")
+            self.cal_status_label.setText(f"Nullpunkt OK (L={event_info['stats']['left_mean']:.1f})")
         else:
-            self.cal_status_var.set(f"Last OK (L={event_info['stats']['left_mean']:.1f})")
+            self.cal_status_label.setText(f"Last OK (L={event_info['stats']['left_mean']:.1f})")
 
     def append_sample(self, packet):
         if not packet:
@@ -806,9 +897,9 @@ class LivePlotter:
                 mode_label = "Nullpunkt" if self.cal.active_mode == "zero" else f"Last {self.cal.target_mass_kg:g} kg"
                 active_btn = self.btn_zero if self.cal.active_mode == "zero" else self.btn_load
                 if active_btn is not None:
-                    active_btn.config(text=f"Abbrechen ({rem:4.1f}s)")
-                if self.cal_status_var is not None:
-                    self.cal_status_var.set(f"{mode_label}: {rem:4.1f}s ({len(self.cal.samples_left)} Pkt)")
+                    active_btn.setText(f"Abbrechen ({rem:4.1f}s)")
+                if self.cal_status_label is not None:
+                    self.cal_status_label.setText(f"{mode_label}: {rem:4.1f}s ({len(self.cal.samples_left)} Pkt)")
 
         if self.last_packet is not None and self.data["time"]:
             dt = self.data["time"][-1] - self.data["time"][0]
@@ -840,91 +931,27 @@ class LivePlotter:
                     f"Cadence: {self.cadence.rpm:5.1f} RPM  |  "
                     f"Balance: {bal_str}  |  Revs: {revs_str}  |  Rate: {rate_hz:4.1f} Hz  |  Plot: {plot_fps:4.1f} FPS"
                 )
-            self.hud_var.set(hud)
-
-    def _on_draw(self, event):
-        if event is not None and event.canvas is not self.canvas:
-            return
-        self._backgrounds = {ax: self.canvas.copy_from_bbox(ax.bbox) for ax in self.axes}
-        self._draw_animated_artists()
-
-    def _draw_animated_artists(self):
-        for ax, line in self.axis_lines:
-            ax.draw_artist(line)
-
-    def _update_ylims_if_needed(self, now_mono: float) -> bool:
-        changed = False
-        can_shrink = (now_mono - self._last_full_draw_mono) >= Y_SHRINK_COOLDOWN_S
-        for ax, fields, min_span in self.autoscale_groups:
-            dmin = float("inf")
-            dmax = float("-inf")
-            for field in fields:
-                for v in self.data[field]:
-                    if math.isfinite(v):
-                        if v < dmin:
-                            dmin = v
-                        if v > dmax:
-                            dmax = v
-            if not math.isfinite(dmin) or not math.isfinite(dmax):
-                continue
-            lo, hi = ax.get_ylim()
-            cur_span = hi - lo
-            data_span = dmax - dmin
-            need_expand = dmin < lo or dmax > hi
-            need_shrink = can_shrink and cur_span > max(min_span * 1.1, data_span * 2.8)
-            if need_expand or need_shrink:
-                pad = max(data_span * 0.25, min_span * 0.25)
-                new_lo = dmin - pad
-                new_hi = dmax + pad
-                if (new_hi - new_lo) < min_span:
-                    mid = 0.5 * (new_lo + new_hi)
-                    new_lo = mid - 0.5 * min_span
-                    new_hi = mid + 0.5 * min_span
-                ax.set_ylim(new_lo, new_hi)
-                changed = True
-        return changed
+            self.hud_label.setText(hud)
 
     def render_plot(self):
         if not self.has_new_data or not self.data["time"]:
             return
 
-        now_mono = time.monotonic()
-        if now_mono < self.next_plot_mono:
-            return
         self.has_new_data = False
+        t_arr = np.fromiter(self.data["time"], dtype=np.float64)
+        x = t_arr - t_arr[-1]
 
-        t_latest = self.data["time"][-1]
-        x = [t - t_latest for t in self.data["time"]]
-
-        for field, line in self.lines.items():
-            ys = list(self.data[field])
+        for field, curve in self.lines.items():
             if field in self.angle_fields:
-                px, py = break_angle_wraps(x, ys)
-                line.set_xdata(px)
-                line.set_ydata(py)
+                px, py = break_angle_wraps(x.tolist(), list(self.data[field]))
+                curve.setData(np.asarray(px, dtype=np.float64), np.asarray(py, dtype=np.float64))
             else:
-                line.set_xdata(x)
-                line.set_ydata(ys)
-
-        t_draw_start = time.monotonic()
-        ylims_changed = self._update_ylims_if_needed(now_mono)
-        if ylims_changed or len(self._backgrounds) != len(self.axes):
-            self.canvas.draw()
-            self._last_full_draw_mono = time.monotonic()
-        else:
-            for ax in self.axes:
-                self.canvas.restore_region(self._backgrounds[ax])
-            self._draw_animated_artists()
-            for ax in self.axes:
-                self.canvas.blit(ax.bbox)
+                curve.setData(x, np.fromiter(self.data[field], dtype=np.float64))
 
         now_done = time.monotonic()
-        draw_s = now_done - t_draw_start
         self.plot_frame_times.append(now_done)
         while len(self.plot_frame_times) > 1 and (now_done - self.plot_frame_times[0]) > 2.0:
             self.plot_frame_times.popleft()
-        # Track 20-25 Hz BLE batch rate when CPU permits without starving Tk events
-        self.next_plot_mono = now_done + max(0.015, draw_s * 1.2)
 
     def _tick(self):
         if self.closed or self.stop_event.is_set():
@@ -938,25 +965,27 @@ class LivePlotter:
         self.update_hud_and_cal()
         self.render_plot()
 
-        if not self.closed and not self.stop_event.is_set():
-            self.root.after(UI_POLL_MS, self._tick)
-
     def run(self):
-        self.root.after(UI_POLL_MS, self._tick)
-        self.root.mainloop()
+        prev_sigint = signal.getsignal(signal.SIGINT)
+        signal.signal(signal.SIGINT, lambda *_: self.stop_event.set())
+        try:
+            self.win.show()
+            self.timer.start(UI_POLL_MS)
+            self.app.exec()
+        finally:
+            self.timer.stop()
+            signal.signal(signal.SIGINT, prev_sigint)
 
     def _on_close(self):
         self.closed = True
         self.stop_event.set()
-        self.close()
+        self.timer.stop()
 
     def close(self):
         self.closed = True
-        try:
-            if self.root.winfo_exists():
-                self.root.destroy()
-        except tk.TclError:
-            pass
+        self.timer.stop()
+        if self.win is not None and self.win.isVisible():
+            self.win.close()
 
 
 def main_plot_loop(logger: "DataLogger | None", stop_event: threading.Event):

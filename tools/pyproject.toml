@@ -9,4 +9,6 @@ dependencies = [
     "pandas>=2.2.0",
     "scipy>=1.14.0",
     "matplotlib>=3.9.0",
+    "pyqtgraph>=0.14.0",
+    "pyside6>=6.12.1",
 ]
