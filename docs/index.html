@@ -383,7 +383,7 @@
     "use strict";
 
     // =========================================================================
-    // BLE UUIDs & CSV Headers (1:1 compatible with tools/ble/ble.py & analyze.py)
+    // BLE UUIDs & CSV Headers (1:1 compatible with tools/live_monitor.py & tools/analysis)
     // =========================================================================
     const CYCLING_POWER_SERVICE_UUID = 0x1818;
     const CYCLING_POWER_CHAR_UUID = 0x2a63;
@@ -585,7 +585,7 @@
     });
 
     // =========================================================================
-    // Decoders (matching tools/ble/ble.py)
+    // Decoders (matching tools/live_monitor.py)
     // =========================================================================
     function resetMcuClockSync() {
       mcuAnchorWallS = null;

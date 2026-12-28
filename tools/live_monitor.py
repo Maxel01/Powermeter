@@ -581,7 +581,7 @@ class CalibrationManager:
                     lines.append(f"  [{name}] WARNUNG: Delta ~ 0, Scale konnte nicht berechnet werden.")
                 else:
                     lines.append(f"  [{name}] Für load_cell.cpp -> _offset({ch['new_offset']}), _scale({ch['new_scale']:.6f}f)")
-            lines.append("  Hinweis: Bei geänderten Basiswerten in load_cell.cpp auch FIRMWARE_OFFSET_*/FIRMWARE_SCALE_* in ble.py aktualisieren.")
+            lines.append("  Hinweis: Bei geänderten Basiswerten in load_cell.cpp auch FIRMWARE_OFFSET_*/FIRMWARE_SCALE_* in live_monitor.py aktualisieren.")
         lines.append("=" * 68)
         lines.append("")
         return "\n".join(lines)
@@ -1115,11 +1115,15 @@ async def main():
     ble_thread.join(timeout=3.0)
 
 
-if __name__ == "__main__":
+def cli_main():
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
         print("Abbruch durch Benutzer.")
     except Exception as exc:
         print(f"Fehler: {exc}")
+
+
+if __name__ == "__main__":
+    cli_main()
 

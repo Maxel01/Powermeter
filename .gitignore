@@ -5,10 +5,12 @@ venv/
 **/venv/
 __pycache__/
 *.pyc
+*.egg-info/
 
-# Data logs & recorded CSV files
+# Data logs & recorded CSV / GPX files
 **/logs/*.csv
 *.csv
+*.gpx
 
 # Generated plots & figures
 *.png
