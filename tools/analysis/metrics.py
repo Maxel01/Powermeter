@@ -331,6 +331,90 @@ def _compute_per_revolution(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _compute_rev_power_series(
+    df: pd.DataFrame,
+    coast_timeout_s: float = 2.0,
+    max_rev_dur_s: float = 3.0,
+) -> np.ndarray:
+    """Compute a causal 1-revolution-averaged power series aligned with time_s.
+
+    Clamps output to >= 0 W, rejects revolutions longer than max_rev_dur_s
+    (coasting pauses), and drops to 0 W after coast_timeout_s without a new
+    revolution.
+    """
+    n = len(df)
+    if n == 0:
+        return np.array([], dtype=np.float64)
+
+    p_inst = pd.to_numeric(df["powerInstant"], errors="coerce").fillna(0.0).to_numpy(dtype=np.float64)
+    if "crankRevolutions" not in df.columns:
+        return np.maximum(0.0, p_inst)
+
+    revs = pd.to_numeric(df["crankRevolutions"], errors="coerce").to_numpy(dtype=np.float64)
+    t_arr = df["time_s"].to_numpy(dtype=np.float64)
+
+    out = np.zeros(n, dtype=np.float64)
+    acc_p = 0.0
+    acc_n = 0
+    last_rev = revs[0]
+    last_rev_t = t_arr[0]
+    cur_p = 0.0
+
+    for i in range(n):
+        rev = revs[i]
+        ti = t_arr[i]
+        if np.isfinite(rev) and np.isfinite(last_rev) and rev != last_rev:
+            rev_dur = ti - last_rev_t
+            if acc_n > 0 and 0.0 < rev_dur <= max_rev_dur_s:
+                cur_p = max(0.0, acc_p / acc_n)
+            else:
+                cur_p = 0.0
+            acc_p = 0.0
+            acc_n = 0
+            last_rev = rev
+            last_rev_t = ti
+        elif not np.isfinite(last_rev) and np.isfinite(rev):
+            last_rev = rev
+            last_rev_t = ti
+            acc_p = 0.0
+            acc_n = 0
+
+        acc_p += p_inst[i]
+        acc_n += 1
+
+        if (ti - last_rev_t) > coast_timeout_s:
+            cur_p = 0.0
+        out[i] = cur_p
+
+    return out
+
+
+def _time_based_moving_average(t_arr: np.ndarray, y_arr: np.ndarray, window_s: float) -> np.ndarray:
+    """Compute a causal time-windowed moving average over [t[i] - window_s, t[i]]."""
+    n = len(y_arr)
+    if n == 0:
+        return np.array([], dtype=np.float64)
+
+    t = np.asarray(t_arr, dtype=np.float64)
+    y = np.asarray(y_arr, dtype=np.float64)
+    valid = np.isfinite(y)
+    y_clean = np.where(valid, y, 0.0)
+
+    csum_y = np.concatenate(([0.0], np.cumsum(y_clean)))
+    csum_c = np.concatenate(([0], np.cumsum(valid.astype(np.int64))))
+
+    left_idx = np.searchsorted(t, t - window_s, side="left")
+    right_idx = np.arange(1, n + 1)
+
+    win_sum = csum_y[right_idx] - csum_y[left_idx]
+    win_cnt = csum_c[right_idx] - csum_c[left_idx]
+
+    out = np.full(n, np.nan, dtype=np.float64)
+    nonzero = win_cnt > 0
+    out[nonzero] = win_sum[nonzero] / win_cnt[nonzero]
+    return out
+
+
 def _compute_pedal_stroke_profile(df: pd.DataFrame, bin_deg: int = 15) -> tuple[pd.DataFrame, dict]:
     active = df[df["omega"] > 2.0].copy()
     if len(active) < 50:
@@ -598,6 +682,9 @@ def analyze_debug(
     # Power & per-revolution comparison
     active_ped = df[df["omega"] > 2.0]
     per_rev_df = _compute_per_revolution(df)
+    p_rev_series = _compute_rev_power_series(df)
+    p_3s_series = _time_based_moving_average(t_arr, p_rev_series, 3.0)
+    p_10s_series = _time_based_moving_average(t_arr, p_rev_series, 10.0)
     best_efforts = compute_best_efforts(df["powerInstant"], ts_info["nominal_hz"])
     power_stats = {
         "mean_all_w": float(df["powerInstant"].mean()),
@@ -607,6 +694,9 @@ def analyze_debug(
         "filtered_max_w": float(df["powerFiltered"].max()),
         "per_rev_mean_w": float(per_rev_df["mean_W"].mean()) if not per_rev_df.empty else 0.0,
         "per_rev_max_w": float(per_rev_df["mean_W"].max()) if not per_rev_df.empty else 0.0,
+        "rev_mean_w": float(np.nanmean(p_rev_series)) if len(p_rev_series) else 0.0,
+        "p3s_max_w": float(np.nanmax(p_3s_series)) if len(p_3s_series) and np.any(np.isfinite(p_3s_series)) else 0.0,
+        "p10s_max_w": float(np.nanmax(p_10s_series)) if len(p_10s_series) and np.any(np.isfinite(p_10s_series)) else 0.0,
         "best_efforts_w": best_efforts,
     }
 
@@ -636,6 +726,11 @@ def analyze_debug(
         "rest_mask": rest_mask.to_numpy(dtype=bool),
         "zero": zero_info,
         "power": power_stats,
+        "power_series": {
+            "per_rev_w": p_rev_series,
+            "p3s_w": p_3s_series,
+            "p10s_w": p_10s_series,
+        },
         "per_rev_df": per_rev_df,
         "stroke_df": stroke_df,
         "stroke_stats": stroke_stats,
@@ -655,6 +750,10 @@ def analyze_cycling(
 ) -> dict:
     """Compute ride summary metrics, power zones, and optional GPX cross-check."""
     power = pd.to_numeric(df["instantaneousPower"], errors="coerce").fillna(0.0)
+    t_arr = df["time_s"].to_numpy(dtype=np.float64)
+    p_arr = power.to_numpy(dtype=np.float64)
+    p_3s_series = _time_based_moving_average(t_arr, p_arr, 3.0)
+    p_10s_series = _time_based_moving_average(t_arr, p_arr, 10.0)
     active_p = power[power > 0.0]
     cadence = compute_ble_cadence(df)
     best_efforts = compute_best_efforts(power, ts_info["nominal_hz"])
@@ -682,6 +781,10 @@ def analyze_cycling(
         "power_avg_w": float(power.mean()),
         "power_active_w": float(active_p.mean()) if not active_p.empty else 0.0,
         "power_max_w": float(power.max()),
+        "p3s_series": p_3s_series,
+        "p10s_series": p_10s_series,
+        "p3s_max_w": float(np.nanmax(p_3s_series)) if len(p_3s_series) and np.any(np.isfinite(p_3s_series)) else 0.0,
+        "p10s_max_w": float(np.nanmax(p_10s_series)) if len(p_10s_series) and np.any(np.isfinite(p_10s_series)) else 0.0,
         "best_efforts_w": best_efforts,
         "cadence": cadence,
         "balance": bal_stats,
@@ -810,6 +913,10 @@ def format_debug_report(res: dict, csv_path: Path, gpx_path: Path | None) -> str
         f"(max={pw['per_rev_max_w']:.1f} W)"
     )
     lines.append(
+        f"  1-rev -> time avg: mean={pw['rev_mean_w']:.1f} W | max 3s={pw['p3s_max_w']:.0f} W | "
+        f"max 10s={pw['p10s_max_w']:.0f} W"
+    )
+    lines.append(
         f"  0.5 s powerFiltered range: [{pw['filtered_min_w']:.1f}, {pw['filtered_max_w']:.1f}] W"
     )
     if pw["best_efforts_w"]:
@@ -853,7 +960,8 @@ def format_cycling_report(res: dict, csv_path: Path, gpx_path: Path | None) -> s
         f"CYCLING RIDE SUMMARY: {csv_path.name}",
         f"Start: {start_dt} | Duration: {ti['duration_s']:.1f} s | Rows: {ti['n_rows']} (~{ti['nominal_hz']:.2f} Hz)",
         "=" * 74,
-        f"  Power: avg={res['power_avg_w']:.1f} W | active={res['power_active_w']:.1f} W | max={res['power_max_w']:.0f} W",
+        f"  Power: avg={res['power_avg_w']:.1f} W | active={res['power_active_w']:.1f} W | "
+        f"max={res['power_max_w']:.0f} W | max 3s={res['p3s_max_w']:.0f} W | max 10s={res['p10s_max_w']:.0f} W",
     ]
     if res["best_efforts_w"]:
         best_str = " | ".join(f"{k}s: {v:.0f} W" for k, v in res["best_efforts_w"].items())

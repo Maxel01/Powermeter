@@ -50,37 +50,52 @@ def plot_debug_dashboards(
     # ------------------------------------------------------------------
     # Figure 1: Force, Power & Link Health
     # ------------------------------------------------------------------
-    fig1 = plt.figure(figsize=(16, 11))
+    fig1 = plt.figure(figsize=(16, 13.5))
     fig1.suptitle(f"Force, Power & Link Health — {csv_path.name}", fontsize=13, fontweight="bold")
-    gs1 = gridspec.GridSpec(3, 3, figure=fig1, hspace=0.42, wspace=0.28)
+    gs1 = gridspec.GridSpec(4, 3, figure=fig1, height_ratios=[1.05, 1.15, 1.0, 0.95], hspace=0.44, wspace=0.28)
 
+    # Row 0: Force Overview (single Y-axis)
     ax0 = fig1.add_subplot(gs1[0, :])
     f_left = df["fLeft"].to_numpy(dtype=np.float64)
-    l_f, = ax0.plot(t, f_left, color="#2563eb", linewidth=0.9, alpha=0.85, label="fLeft [N]")
+    ax0.plot(t, f_left, color="#2563eb", linewidth=0.9, alpha=0.85, label="fLeft [N]")
     glitches = res["glitch_indices"]
     if len(glitches) > 0:
         ax0.scatter(t[glitches], f_left[glitches], color="#dc2626", s=26, zorder=5, label=f"Glitches ({len(glitches)})")
     ax0.axhline(0, color="gray", linewidth=0.7, linestyle=":")
-    ax0.set_ylabel("Force [N]", color="#2563eb")
+    ax0.set_ylabel("Force [N]")
     ax0.set_xlabel("Time [s]")
-    ax0.tick_params(axis="y", labelcolor="#2563eb")
-    ax0.set_title("Force, Filtered Power & Per-Revolution Power")
+    ax0.set_title("Force Overview (fLeft)")
+    ax0.legend(loc="upper left", ncol=2, fontsize=8.5)
     ax0.grid(True, alpha=0.3)
 
-    ax0_r = ax0.twinx()
-    l_pf, = ax0_r.plot(
-        t, df["powerFiltered"].to_numpy(dtype=np.float64), color="#f97316", linewidth=0.8, alpha=0.45, label="powerFiltered (0.5s) [W]"
+    # Row 1: Dedicated Power Profile (1-Rev -> 3 s / 10 s moving average)
+    ax_p = fig1.add_subplot(gs1[1, :])
+    pw = res["power"]
+    ps = res["power_series"]
+    ax_p.plot(
+        t,
+        df["powerFiltered"].to_numpy(dtype=np.float64),
+        color="#94a3b8",
+        linewidth=0.7,
+        alpha=0.35,
+        label="powerFiltered (0.5s)",
     )
-    handles = [l_f, l_pf]
-    if not per_rev.empty:
-        l_pr, = ax0_r.plot(per_rev["t_mid"], per_rev["mean_W"], color="#dc2626", linewidth=1.8, label="Per-Rev Power [W]")
-        handles.append(l_pr)
-    ax0_r.set_ylabel("Power [W]", color="#dc2626")
-    ax0_r.tick_params(axis="y", labelcolor="#dc2626")
-    ax0.legend(handles, [h.get_label() for h in handles], loc="upper left", ncol=3, fontsize=8.5)
+    ax_p.plot(t, ps["per_rev_w"], color="#f97316", linewidth=1.1, alpha=0.75, label="1-Rev [W]")
+    ax_p.plot(t, ps["p3s_w"], color="#2563eb", linewidth=1.6, label="3 s Avg [W]")
+    ax_p.plot(t, ps["p10s_w"], color="#dc2626", linewidth=2.0, label="10 s Avg [W]")
+    ax_p.axhline(pw["mean_all_w"], color="#0f172a", linewidth=1.0, linestyle="--", label=f"Mean {pw['mean_all_w']:.1f} W")
+    ax_p.axhline(0, color="gray", linewidth=0.7, linestyle=":")
+    ax_p.set_ylabel("Power [W]")
+    ax_p.set_xlabel("Time [s]")
+    ax_p.set_title(
+        f"Power Profile (1-Rev -> 3 s / 10 s Avg) — "
+        f"Avg {pw['mean_all_w']:.1f} W | Max 3s {pw['p3s_max_w']:.0f} W | Max 10s {pw['p10s_max_w']:.0f} W"
+    )
+    ax_p.legend(loc="upper left", ncol=5, fontsize=8)
+    ax_p.grid(True, alpha=0.3)
 
-    # Row 1: HX711 Interpolation Zoom
-    ax_hx = fig1.add_subplot(gs1[1, :])
+    # Row 2: HX711 Interpolation Zoom
+    ax_hx = fig1.add_subplot(gs1[2, :])
     fw0, fw1 = res["force_window"]
     fmask = (t >= fw0) & (t <= fw1)
     hx = res["hx711"]
@@ -106,8 +121,8 @@ def plot_debug_dashboards(
     ax_hx.set_ylabel("Force [N]")
     ax_hx.grid(True, alpha=0.3)
 
-    # Row 2 Col 0: Resting force histogram
-    ax_rest = fig1.add_subplot(gs1[2, 0])
+    # Row 3 Col 0: Resting force histogram
+    ax_rest = fig1.add_subplot(gs1[3, 0])
     rest_f = f_left[res["rest_mask"]]
     zero = res["zero"]
     if len(rest_f) >= 5:
@@ -146,8 +161,8 @@ def plot_debug_dashboards(
         ax_rest.set_title("Resting Force Distribution")
         ax_rest.set_axis_off()
 
-    # Row 2 Col 1: Force step |dfLeft| / 10 ms histogram
-    ax_step = fig1.add_subplot(gs1[2, 1])
+    # Row 3 Col 1: Force step |dfLeft| / 10 ms histogram
+    ax_step = fig1.add_subplot(gs1[3, 1])
     fs = res["force_steps"]
     if len(fs["values"]) > 0:
         clip_hi = max(160.0, fs["p99_n"] * 1.5)
@@ -161,8 +176,8 @@ def plot_debug_dashboards(
     ax_step.set_ylabel("Count")
     ax_step.grid(True, alpha=0.3)
 
-    # Row 2 Col 2: BLE raw dt + HX711 update dt histogram
-    ax_dt = fig1.add_subplot(gs1[2, 2])
+    # Row 3 Col 2: BLE raw dt + HX711 update dt histogram
+    ax_dt = fig1.add_subplot(gs1[3, 2])
     raw_dt_ms = ti["raw_dt_ms"]
     if len(raw_dt_ms) > 0:
         ax_dt.hist(np.clip(raw_dt_ms, -40.0, 60.0), bins=50, color="#475569", edgecolor="none", alpha=0.75, label="BLE raw dt")
@@ -505,14 +520,11 @@ def plot_cycling_dashboard(
     gs = gridspec.GridSpec(2, 2, figure=fig, hspace=0.35, wspace=0.28)
 
     ax0 = fig.add_subplot(gs[0, :])
-    lp, = ax0.plot(t, power, color="#2563eb", linewidth=1.1, alpha=0.55, label="Instant Power [W]")
-    handles = [lp]
-    win = max(1, len(power) // 25)
-    if win > 1:
-        sm = pd.Series(power).rolling(win, center=True, min_periods=1).mean().to_numpy()
-        ls, = ax0.plot(t, sm, color="#f97316", linewidth=2.0, label=f"Smoothed ({win} pts)")
-        handles.append(ls)
-    ax0.axhline(res["power_avg_w"], color="gray", linestyle="--", linewidth=1.0, label=f"Avg {res['power_avg_w']:.1f} W")
+    lr, = ax0.plot(t, power, color="#94a3b8", linewidth=0.9, alpha=0.45, label="Raw Power [W]")
+    l3, = ax0.plot(t, res["p3s_series"], color="#2563eb", linewidth=1.5, label="3 s Avg [W]")
+    l10, = ax0.plot(t, res["p10s_series"], color="#dc2626", linewidth=2.0, label="10 s Avg [W]")
+    lavg = ax0.axhline(res["power_avg_w"], color="#0f172a", linestyle="--", linewidth=1.0, label=f"Avg {res['power_avg_w']:.1f} W")
+    handles = [lr, l3, l10, lavg]
     ax0.set_ylabel("Power [W]")
     ax0.set_xlabel("Time [s]")
     ax0.grid(True, alpha=0.3)
@@ -524,8 +536,11 @@ def plot_cycling_dashboard(
         ax0_r.set_ylabel("Speed [km/h]", color="#16a34a")
         ax0_r.tick_params(axis="y", labelcolor="#16a34a")
         handles.append(lv)
-    ax0.legend(handles, [h.get_label() for h in handles], loc="upper left", ncol=3, fontsize=8.5)
-    ax0.set_title("Power Profile")
+    ax0.legend(handles, [h.get_label() for h in handles], loc="upper left", ncol=len(handles), fontsize=8)
+    ax0.set_title(
+        f"Power Profile (3 s / 10 s Avg) — Avg {res['power_avg_w']:.1f} W | "
+        f"Max 3s {res['p3s_max_w']:.0f} W | Max 10s {res['p10s_max_w']:.0f} W"
+    )
 
     ax1 = fig.add_subplot(gs[1, 0])
     if cad["available"]:
