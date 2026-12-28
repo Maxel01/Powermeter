@@ -6,13 +6,8 @@
 ImuLsm6ds3::ImuLsm6ds3(uint8_t address)
     : lsm(I2C_MODE, address),
       motionCallback(nullptr),
-      interruptPin(-1),
+      interruptPin(PIN_LSM6DS3TR_C_INT1),
       interruptAttached(false) {
-#if defined(PIN_LSM6DS3TR_C_INT1)
-    interruptPin = PIN_LSM6DS3TR_C_INT1;
-#elif defined(LSM6DS3TR_C_INT1)
-    interruptPin = LSM6DS3TR_C_INT1;
-#endif
 
     // Pre-configure initial settings
     lsm.settings.accelRange = 4;        // ±4g

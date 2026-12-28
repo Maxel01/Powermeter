@@ -6,69 +6,35 @@
 static ImuLsm6ds3 xiaoImu(0x6A);
 IImuSensor& imu = xiaoImu;
 
-#if defined(LED_RED)
-    #define XIAO_LED_RED LED_RED
-#elif defined(LEDR)
-    #define XIAO_LED_RED LEDR
-#else
-    #define XIAO_LED_RED (26) // P0.26
-#endif
-
-#if defined(LED_GREEN)
-    #define XIAO_LED_GREEN LED_GREEN
-#elif defined(LEDG)
-    #define XIAO_LED_GREEN LEDG
-#else
-    #define XIAO_LED_GREEN (30) // P0.30
-#endif
-
-#if defined(LED_BLUE)
-    #define XIAO_LED_BLUE LED_BLUE
-#elif defined(LEDB)
-    #define XIAO_LED_BLUE LEDB
-#else
-    #define XIAO_LED_BLUE (6) // P0.06
-#endif
-
 void initBoard() {
     #if defined(NRF_POWER)
     NRF_POWER->DCDCEN = 1;
     #endif
 
     // Setup onboard RGB LED (Active-LOW: HIGH = off, LOW = on)
-    pinMode(XIAO_LED_RED, OUTPUT);
-    pinMode(XIAO_LED_GREEN, OUTPUT);
-    pinMode(XIAO_LED_BLUE, OUTPUT);
-    digitalWrite(XIAO_LED_RED, HIGH);
-    digitalWrite(XIAO_LED_GREEN, HIGH);
-    digitalWrite(XIAO_LED_BLUE, HIGH);
+    pinMode(LEDR, OUTPUT);
+    pinMode(LEDG, OUTPUT);
+    pinMode(LEDB, OUTPUT);
+    digitalWrite(LEDR, HIGH);
+    digitalWrite(LEDG, HIGH);
+    digitalWrite(LEDB, HIGH);
 
     // Enable power rail for onboard LSM6DS3TR-C IMU on Seeed Studio XIAO BLE Sense
-    #if defined(PIN_LSM6DS3TR_C_POWER)
     pinMode(PIN_LSM6DS3TR_C_POWER, OUTPUT);
     digitalWrite(PIN_LSM6DS3TR_C_POWER, HIGH);
-    #elif defined(LSM6DS3TR_C_POWER)
-    pinMode(LSM6DS3TR_C_POWER, OUTPUT);
-    digitalWrite(LSM6DS3TR_C_POWER, HIGH);
-    #endif
 
     // Set battery charge current to 100mA (default is 50mA)
-    // Pulling P0.13 LOW enables the parallel resistor on the BQ25100 ISET pin
-    #if defined(PIN_CHARGER_SPEED)
-    pinMode(PIN_CHARGER_SPEED, OUTPUT);
-    digitalWrite(PIN_CHARGER_SPEED, LOW);
-    #elif defined(P0_13)
+    // Pulling P0.13 (HICHG) LOW enables the parallel resistor on the BQ25100 ISET pin
     pinMode(P0_13, OUTPUT);
     digitalWrite(P0_13, LOW);
-    #endif
 
     delay(10); // Wait for sensor power rail to stabilize
 }
 
 void setBoardLed(BoardLedColor color) {
-    digitalWrite(XIAO_LED_RED, color == BoardLedColor::Red ? LOW : HIGH);
-    digitalWrite(XIAO_LED_GREEN, color == BoardLedColor::Green ? LOW : HIGH);
-    digitalWrite(XIAO_LED_BLUE, color == BoardLedColor::Blue ? LOW : HIGH);
+    digitalWrite(LEDR, color == BoardLedColor::Red ? LOW : HIGH);
+    digitalWrite(LEDG, color == BoardLedColor::Green ? LOW : HIGH);
+    digitalWrite(LEDB, color == BoardLedColor::Blue ? LOW : HIGH);
 }
 
 
