@@ -1,4 +1,5 @@
 #include "imu_bmi270.h"
+#include "../../hal/debug_serial.h"
 
 #if defined(ARDUINO_ARDUINO_NANO33BLE) || defined(TARGET_ARDUINO_NANO33BLE) || defined(BOARD_NANO_33_BLE)
 
@@ -13,13 +14,13 @@ ImuBmi270::ImuBmi270(TwoWire& wire)
 }
 
 bool ImuBmi270::begin() {
-    Serial.println("Begin ImuBmi270 Sensor...");
+    DEBUG_PRINTLN("Begin ImuBmi270 Sensor...");
     int retVal = BoschSensorClass::begin();
     if (retVal == 1) {
         Wire1.setClock(400000);
     }
-    Serial.print("ImuBmi270 begin status: ");
-    Serial.println(retVal);
+    DEBUG_PRINT("ImuBmi270 begin status: ");
+    DEBUG_PRINTLN(retVal);
     return (retVal == 1);
 }
 

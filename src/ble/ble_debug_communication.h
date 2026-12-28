@@ -1,8 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <ArduinoBLE.h>
-
-#define DEBUG_VIA_BLE true
+#include "../hal/debug_config.h"
 
 void enableDebugBLEAdvertising();
 

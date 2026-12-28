@@ -10,14 +10,24 @@
 #include <Arduino.h>
 
 #include "src/hal/board_config.h"
+#include "src/hal/debug_serial.h"
 #include "src/ble/ble_communication.h"
 #include "src/core/power_measurement.h"
 #include "src/core/state_management.h"
 
+#if DEBUG_VIA_SERIAL && DEBUG_VIA_BLE
+    #pragma message("Build config: DEBUG_VIA_SERIAL=ON, DEBUG_VIA_BLE=ON")
+#elif DEBUG_VIA_SERIAL
+    #pragma message("Build config: DEBUG_VIA_SERIAL=ON, DEBUG_VIA_BLE=OFF")
+#elif DEBUG_VIA_BLE
+    #pragma message("Build config: DEBUG_VIA_SERIAL=OFF, DEBUG_VIA_BLE=ON")
+#else
+    #pragma message("Build config: RELEASE (DEBUG_VIA_SERIAL=OFF, DEBUG_VIA_BLE=OFF)")
+#endif
+
 void setup() {
-    Serial.begin(115200);
-    while (!Serial && millis() < 2000);
-    Serial.println("Powermeter starting...");
+    DEBUG_SERIAL_BEGIN(115200);
+    DEBUG_PRINTLN("Powermeter starting...");
 
     initBoard();
     imu.begin();

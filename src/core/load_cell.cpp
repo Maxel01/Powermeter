@@ -1,4 +1,5 @@
 #include "load_cell.h"
+#include "../hal/debug_serial.h"
 
 LoadCell* LoadCell::s_instances[2] = {nullptr, nullptr};
 
@@ -59,14 +60,14 @@ void LoadCell::enable() {
             }
             _interruptAttached = true;
         }
-        Serial.print("[LoadCell ");
-        Serial.print(_isrIndex);
-        Serial.println("] Connected and interrupt attached.");
+        DEBUG_PRINT("[LoadCell ");
+        DEBUG_PRINT(_isrIndex);
+        DEBUG_PRINTLN("] Connected and interrupt attached.");
     } else {
         _connected = false;
-        Serial.print("[LoadCell ");
-        Serial.print(_isrIndex);
-        Serial.println("] Warning: Sensor not detected or not ready!");
+        DEBUG_PRINT("[LoadCell ");
+        DEBUG_PRINT(_isrIndex);
+        DEBUG_PRINTLN("] Warning: Sensor not detected or not ready!");
     }
 
     _tPrev = millis();
@@ -93,9 +94,9 @@ bool LoadCell::update(uint32_t now) {
     // If no sample has arrived for > 500ms, mark disconnected
     if (now - _tNext > 500) {
         if (_connected) {
-            Serial.print("[LoadCell ");
-            Serial.print(_isrIndex);
-            Serial.println("] Timeout: No data received for > 500ms.");
+            DEBUG_PRINT("[LoadCell ");
+            DEBUG_PRINT(_isrIndex);
+            DEBUG_PRINTLN("] Timeout: No data received for > 500ms.");
             _connected = false;
         }
         _fPrev = 0.0f;

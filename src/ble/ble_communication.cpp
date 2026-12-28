@@ -1,5 +1,6 @@
 #include "ble_communication.h"
 #include "ble_debug_communication.h"
+#include "../hal/debug_serial.h"
 
 // BLE Service & Characteristics
 BLEService cyclingPowerService("1818"); // Cycling Power Service
@@ -16,8 +17,8 @@ void enableBLEAdvertising() {
     if (!bleInitialized) {
         int status = BLE.begin();
         if (!status) {
-            Serial.print("Failed to start BLE: ");
-            Serial.println(status);
+            DEBUG_PRINT("Failed to start BLE: ");
+            DEBUG_PRINTLN(status);
             while (1) delay(1000);
         }
 
@@ -48,7 +49,7 @@ void enableBLEAdvertising() {
     }
 
     BLE.advertise();
-    Serial.println("Advertising as BikePowermeter-Test");
+    DEBUG_PRINTLN("Advertising as BikePowermeter-Test");
 }
 
 void updateBleSensorFeatures(bool dualSided, bool leftConnected, bool rightConnected) {
@@ -103,5 +104,5 @@ void updateBatteryLevel(uint8_t batteryLevel) {
 void disableBLEAdvertising() {
     BLE.stopAdvertise();
     BLE.disconnect();
-    Serial.println("BLE advertising stopped.");
+    DEBUG_PRINTLN("BLE advertising stopped.");
 }

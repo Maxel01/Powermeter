@@ -1,4 +1,5 @@
 #include "imu_lsm6ds3.h"
+#include "../../hal/debug_serial.h"
 
 #if defined(BOARD_XIAO_BLE_SENSE)
 
@@ -21,12 +22,12 @@ ImuLsm6ds3::ImuLsm6ds3(uint8_t address)
 }
 
 bool ImuLsm6ds3::begin() {
-    Serial.println("Initializing Seeed LSM6DS3 IMU...");
+    DEBUG_PRINTLN("Initializing Seeed LSM6DS3 IMU...");
     if (lsm.begin() != 0) {
-        Serial.println("Failed to initialize LSM6DS3!");
+        DEBUG_PRINTLN("Failed to initialize LSM6DS3!");
         return false;
     }
-    Serial.println("LSM6DS3 initialized successfully.");
+    DEBUG_PRINTLN("LSM6DS3 initialized successfully.");
     return true;
 }
 

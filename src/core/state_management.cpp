@@ -1,5 +1,6 @@
 #include "state_management.h"
 #include "../hal/board_config.h"
+#include "../hal/debug_serial.h"
 #include "../ui/status_led.h"
 
 PMState state = PMState::NotSet;
@@ -56,14 +57,14 @@ void loopState() {
                 updateBatteryLevel(getBatteryLevel());
             }
 
-            Serial.println("BLE");
-            Serial.println(loopCounter * 4);  // print outside the fast measurement loop
+            DEBUG_PRINTLN("BLE");
+            DEBUG_PRINTLN(loopCounter * 4);  // print outside the fast measurement loop
             loopCounter = 0;
         }
     } else if(state == PMState::Idle) {
         if (wakeRequested) {
             wakeRequested = false;
-            Serial.println("Motion detected - waking up!");
+            DEBUG_PRINTLN("Motion detected - waking up!");
             enterAdvertising();
         } else {
             #if defined(NRF_POWER)
@@ -83,10 +84,10 @@ static void onMotionDetected() {
 }
 
 void changeState(PMState newState) {
-    Serial.print(toString(state));
+    DEBUG_PRINT(toString(state));
     state = newState;
-    Serial.print(" -> ");
-    Serial.println(toString(state));
+    DEBUG_PRINT(" -> ");
+    DEBUG_PRINTLN(toString(state));
     notifyStatusLedStateChange(newState);
 }
 
