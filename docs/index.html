@@ -397,8 +397,8 @@
     const CYCLING_CSV_HEADER =
       "timestamp,flags,instantaneousPower,pedalPowerBalance,crankRevolutions,lastCrankTimestamp";
 
-    const DEBUG_SAMPLE_SIZE = 44;
-    const DEBUG_SAMPLE_DT_S = 0.01;
+    const DEBUG_SAMPLE_SIZE = 48;
+    const MCU_RESYNC_GAP_MS = 10000;
     const CHART_WINDOW_S = 10;
     const CHART_RENDER_INTERVAL_MS = 66; // ~15 FPS
     const RECONNECT_DELAY_MS = 2500;
@@ -427,6 +427,11 @@
     let prevCrankTs = null;
     let lastCrankEventWallS = null;
     let crankRpm = 0.0;
+
+    let mcuAnchorWallS = null;
+    let mcuAnchorMs = null;
+    let mcuLastMs = null;
+    let warnedPacketSize = null;
 
     const eventLines = [];
 
@@ -582,15 +587,58 @@
     // =========================================================================
     // Decoders (matching tools/ble/ble.py)
     // =========================================================================
+    function resetMcuClockSync() {
+      mcuAnchorWallS = null;
+      mcuAnchorMs = null;
+      mcuLastMs = null;
+      warnedPacketSize = null;
+    }
+
+    function mapMcuTimestamps(mcuMsList, wallNowS) {
+      if (mcuMsList.length === 0) return [];
+      const firstMs = mcuMsList[0] >>> 0;
+      const lastMs = mcuMsList[mcuMsList.length - 1] >>> 0;
+      let needAnchor = mcuAnchorWallS === null || mcuAnchorMs === null || mcuLastMs === null;
+      if (!needAnchor) {
+        const dMcuMs = (firstMs - mcuLastMs) >>> 0;
+        if (dMcuMs > 0x80000000 || dMcuMs > MCU_RESYNC_GAP_MS) {
+          needAnchor = true;
+        }
+      }
+      if (needAnchor) {
+        mcuAnchorMs = lastMs;
+        mcuAnchorWallS = wallNowS;
+      }
+      mcuLastMs = lastMs;
+      return mcuMsList.map((ms) => {
+        const deltaMs = ((ms >>> 0) - mcuAnchorMs) | 0;
+        return mcuAnchorWallS + deltaMs / 1000.0;
+      });
+    }
+
     function decodeDebugPacket(dv) {
-      const count = Math.floor(dv.byteLength / DEBUG_SAMPLE_SIZE);
-      if (count === 0) return [];
+      const nBytes = dv.byteLength;
+      if (nBytes < DEBUG_SAMPLE_SIZE || nBytes % DEBUG_SAMPLE_SIZE !== 0) {
+        if (warnedPacketSize !== nBytes) {
+          warnedPacketSize = nBytes;
+          addLog(`Warnung: Unerwartete Paketgröße (${nBytes} B, erwartet Vielfaches von ${DEBUG_SAMPLE_SIZE} B — Firmware aktuell?)`);
+        }
+        return [];
+      }
+
+      const count = nBytes / DEBUG_SAMPLE_SIZE;
       const nowS = Date.now() / 1000;
+      const mcuMsList = [];
+      for (let i = 0; i < count; i++) {
+        mcuMsList.push(dv.getUint32(i * DEBUG_SAMPLE_SIZE + 44, true));
+      }
+      const timestamps = mapMcuTimestamps(mcuMsList, nowS);
+
       const packets = [];
       for (let i = 0; i < count; i++) {
         const base = i * DEBUG_SAMPLE_SIZE;
         packets.push({
-          timestamp: nowS - (count - 1 - i) * DEBUG_SAMPLE_DT_S,
+          timestamp: timestamps[i],
           omega: dv.getFloat32(base + 0, true),
           accAngle: dv.getFloat32(base + 4, true),
           crankAngle: dv.getFloat32(base + 8, true),
@@ -911,6 +959,7 @@
       const service = await server.getPrimaryService(serviceUuid);
       activeChar = await service.getCharacteristic(charUuid);
       activeChar.addEventListener("characteristicvaluechanged", handleNotification);
+      resetMcuClockSync();
       await activeChar.startNotifications();
 
       await subscribeBattery(server);
@@ -957,6 +1006,7 @@
       activeChar = null;
       batteryChar = null;
       resetCadence();
+      resetMcuClockSync();
       recentTimestamps = [];
       updateModeUI();
 

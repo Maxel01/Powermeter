@@ -1,4 +1,4 @@
-const CACHE_NAME = "powermeter-logger-v2";
+const CACHE_NAME = "powermeter-logger-v3";
 const ASSETS = ["./", "./index.html", "./manifest.json"];
 
 self.addEventListener("install", (event) => {

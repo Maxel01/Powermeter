@@ -19,18 +19,21 @@ from PySide6 import QtCore, QtWidgets
 pg.setConfigOptions(antialias=True, background="#0f172a", foreground="#e2e8f0")
 
 TARGET_DEVICE_NAME = "BikePowermeter-Test"
-TARGET_ADDRESS = None  # z. B. "A4:DE:12:27:A7:C2"
+TARGET_ADDRESS = None  # e.g. "A4:DE:12:27:A7:C2"
 
 USE_DEBUG_MODE = True  # False => Cycling Power Service / 2A63
 
-LOG_ENABLED = True              # CSV-Logging ein-/ausschalten
-LOG_DIR = Path(__file__).resolve().parent / "logs"  # Verzeichnis für Log-Dateien
+LOG_ENABLED = True              # Enable/disable CSV logging
+LOG_DIR = Path(__file__).resolve().parent / "logs"  # Directory for log files
 
 DEBUG_SERVICE_UUID = "6E400001-b0ec-4884-8fea-f66f43393e3f"
 DEBUG_CHARACTERISTIC_UUID = "6E400002-b0ec-4884-8fea-f66f43393e3f"
 
 CYCLING_POWER_SERVICE_UUID = "1818"
 CYCLING_POWER_MEASUREMENT_UUID = "2A63"
+
+BATTERY_SERVICE_UUID = "180F"
+BATTERY_LEVEL_UUID = "2A19"
 
 SERVICE_UUID = DEBUG_SERVICE_UUID if USE_DEBUG_MODE else CYCLING_POWER_SERVICE_UUID
 CHARACTERISTIC_UUID = DEBUG_CHARACTERISTIC_UUID if USE_DEBUG_MODE else CYCLING_POWER_MEASUREMENT_UUID
@@ -39,8 +42,7 @@ SAMPLE_RATE_HZ = 100
 WINDOW_SECONDS = 5
 MAX_POINTS = SAMPLE_RATE_HZ * WINDOW_SECONDS
 
-DEBUG_SAMPLE_SIZE = 44
-DEBUG_SAMPLE_DT_S = 0.01
+DEBUG_SAMPLE_SIZE = 48
 
 UI_POLL_MS = 10               # Qt queue/HUD/plot poll (100 Hz max)
 
@@ -48,7 +50,7 @@ CALIBRATION_DURATION_S = 30.0
 CALIBRATION_DEFAULT_MASS_KG = 10.0
 GRAVITY_MS2 = 9.80665
 
-# Aktuelle Werte aus src/core/load_cell.cpp (für direkt übernehmbare neue _offset/_scale-Werte)
+# Current values from src/core/load_cell.cpp (for directly copying new _offset/_scale values)
 FIRMWARE_OFFSET_LEFT = -390694
 FIRMWARE_SCALE_LEFT = -0.001024
 FIRMWARE_OFFSET_RIGHT = -390694
@@ -56,6 +58,7 @@ FIRMWARE_SCALE_RIGHT = -0.001024
 
 sample_queue = queue.Queue()
 log_queue: "queue.Queue | None" = queue.Queue() if LOG_ENABLED else None
+battery_level: "int | None" = None
 
 
 # ---------------------------------------------------------------------------
@@ -76,7 +79,7 @@ CYCLING_CSV_FIELDS = [
 
 
 class DataLogger:
-    """Schreibt BLE-Pakete asynchron in eine CSV-Datei."""
+    """Writes BLE packets asynchronously to a CSV file."""
 
     def __init__(self):
         LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -109,7 +112,7 @@ class DataLogger:
                     rows_since_flush = 0
                     last_flush_mono = time.monotonic()
                 continue
-            if item is None:  # Shutdown-Signal
+            if item is None:  # Shutdown signal
                 break
             try:
                 self._writer.writerow(item)
@@ -127,7 +130,7 @@ class DataLogger:
             pass
 
     def stop(self):
-        log_queue.put(None)  # Worker beenden
+        log_queue.put(None)  # Stop worker
         self._thread.join(timeout=2)
         self._file.close()
         print(f"[Logger] Datei gespeichert: {self.path}")
@@ -135,22 +138,81 @@ class DataLogger:
 
 # ---------------------------------------------------------------------------
 
-def decode_debug_packet(data: bytearray) -> list[dict]:
-    """Entpackt 1..N aufeinanderfolgende 44-Byte-Samples aus einer BLE-Notification."""
-    count = len(data) // DEBUG_SAMPLE_SIZE
-    if count == 0:
+class McuClockSync:
+    """Maps monotonic uint32 MCU timestamps [ms] onto Unix wall time [s] without burst jitter."""
+
+    def __init__(self, resync_gap_ms: int = 10_000):
+        self.resync_gap_ms = resync_gap_ms
+        self.anchor_wall_s: "float | None" = None
+        self.anchor_mcu_ms: "int | None" = None
+        self.last_mcu_ms: "int | None" = None
+
+    def reset(self):
+        self.anchor_wall_s = None
+        self.anchor_mcu_ms = None
+        self.last_mcu_ms = None
+
+    def map_batch(self, mcu_ms_list: list[int], wall_now_s: float) -> list[float]:
+        if not mcu_ms_list:
+            return []
+
+        first_ms = mcu_ms_list[0]
+        last_ms = mcu_ms_list[-1]
+        need_anchor = self.anchor_wall_s is None or self.anchor_mcu_ms is None or self.last_mcu_ms is None
+        if not need_anchor:
+            d_mcu_ms = (first_ms - self.last_mcu_ms) & 0xFFFFFFFF
+            if d_mcu_ms > 0x80000000 or d_mcu_ms > self.resync_gap_ms:
+                need_anchor = True
+
+        if need_anchor:
+            self.anchor_mcu_ms = last_ms
+            self.anchor_wall_s = wall_now_s
+
+        self.last_mcu_ms = last_ms
+        out = []
+        for ms in mcu_ms_list:
+            delta_ms = ((ms - self.anchor_mcu_ms + 0x80000000) & 0xFFFFFFFF) - 0x80000000
+            out.append(self.anchor_wall_s + delta_ms / 1000.0)
+        return out
+
+
+mcu_clock_sync = McuClockSync()
+_warned_packet_size: "int | None" = None
+
+
+def decode_debug_packet(
+    data: bytearray,
+    clock_sync: "McuClockSync | None" = None,
+    now: "float | None" = None,
+) -> list[dict]:
+    """Unpacks 1..N consecutive 48-byte samples from a BLE notification."""
+    global _warned_packet_size
+    n_bytes = len(data)
+    if n_bytes < DEBUG_SAMPLE_SIZE or (n_bytes % DEBUG_SAMPLE_SIZE) != 0:
+        if _warned_packet_size != n_bytes:
+            _warned_packet_size = n_bytes
+            print(
+                f"[BLE Debug] WARNUNG: Unerwartete Paketgröße ({n_bytes} B, "
+                f"erwartet Vielfaches von {DEBUG_SAMPLE_SIZE} B — Firmware aktuell?)"
+            )
         return []
 
-    now = time.time()
-    packets = []
-    # 44-byte structure per sample:
+    count = n_bytes // DEBUG_SAMPLE_SIZE
+    wall_now = time.time() if now is None else now
+    sync = mcu_clock_sync if clock_sync is None else clock_sync
+
+    # 48-byte structure per sample:
     # [0..11]   3 floats: Angles & Angular Velocity (omega, accAngle, crankAngle)
     # [12..27]  4 floats: Forces (fLeft, fRight, fLeftPrev, fLeftNext)
     # [28..39]  3 floats: Torque, Instant Power, Filtered Power
     # [40..43]  2 uint16: Revolutions, Timestamp
+    # [44..47]  1 uint32: MCU timestamp [ms]
+    mcu_ms_list = [struct.unpack_from("<I", data, i * DEBUG_SAMPLE_SIZE + 44)[0] for i in range(count)]
+    timestamps = sync.map_batch(mcu_ms_list, wall_now)
+
+    packets = []
     for i in range(count):
         base = i * DEBUG_SAMPLE_SIZE
-        sample_ts = now - (count - 1 - i) * DEBUG_SAMPLE_DT_S
         packets.append({
             "omega": struct.unpack_from("<f", data, base + 0)[0],
             "accAngle": struct.unpack_from("<f", data, base + 4)[0],
@@ -164,7 +226,8 @@ def decode_debug_packet(data: bytearray) -> list[dict]:
             "powerFiltered": struct.unpack_from("<f", data, base + 36)[0],
             "crankRevolutions": struct.unpack_from("<H", data, base + 40)[0],
             "lastCrankTimestamp": struct.unpack_from("<H", data, base + 42)[0],
-            "timestamp": sample_ts,
+            "timestampMs": mcu_ms_list[i],
+            "timestamp": timestamps[i],
         })
     return packets
 
@@ -213,6 +276,9 @@ async def find_device_by_name(name: str):
 
 
 async def ble_worker(address: str, service_uuid: str, char_uuid: str, stop_event: threading.Event):
+    global battery_level, _warned_packet_size
+    mcu_clock_sync.reset()
+    _warned_packet_size = None
     async with BleakClient(address) as client:
         print(f"Verbunden: {client.is_connected}")
 
@@ -229,6 +295,27 @@ async def ble_worker(address: str, service_uuid: str, char_uuid: str, stop_event
             return
 
         print(f"Gefundene Characteristic: {char.uuid} | properties={char.properties}")
+
+        bat_char = None
+        bat_notify_started = False
+        try:
+            bat_service = services.get_service(BATTERY_SERVICE_UUID)
+            if bat_service is not None:
+                bat_char = bat_service.get_characteristic(BATTERY_LEVEL_UUID)
+                if bat_char is not None:
+                    val = await client.read_gatt_char(bat_char.uuid)
+                    if len(val) >= 1:
+                        battery_level = int(val[0])
+
+                    def battery_handler(sender, data: bytearray):
+                        global battery_level
+                        if len(data) >= 1:
+                            battery_level = int(data[0])
+
+                    await client.start_notify(bat_char.uuid, battery_handler)
+                    bat_notify_started = True
+        except Exception as exc:
+            print(f"[BLE] Batterie-Service nicht verfügbar: {exc}")
 
         def notification_handler(sender, data: bytearray):
             if USE_DEBUG_MODE:
@@ -252,6 +339,11 @@ async def ble_worker(address: str, service_uuid: str, char_uuid: str, stop_event
         except KeyboardInterrupt:
             print("Beendet.")
         finally:
+            if bat_notify_started and bat_char is not None:
+                try:
+                    await client.stop_notify(bat_char.uuid)
+                except Exception:
+                    pass
             try:
                 await client.stop_notify(char_uuid)
             except Exception:
@@ -259,7 +351,7 @@ async def ble_worker(address: str, service_uuid: str, char_uuid: str, stop_event
 
 
 def break_angle_wraps(xs, ys, threshold_deg: float = 180.0):
-    """Fügt NaN bei 360° <-> 0° Sprüngen ein, damit keine vertikalen Striche entstehen."""
+    """Inserts NaN at 360° <-> 0° wraps to avoid vertical connecting lines."""
     if not xs:
         return [], []
     out_x = [xs[0]]
@@ -274,7 +366,7 @@ def break_angle_wraps(xs, ys, threshold_deg: float = 180.0):
 
 
 class CrankCadenceTracker:
-    """Berechnet die Kadenz [RPM] aus BLE Crank Revolution Events (1/1024 s)."""
+    """Computes cadence [RPM] from BLE Crank Revolution Events (1/1024 s)."""
 
     def __init__(self, timeout_s: float = 3.0):
         self.timeout_s = timeout_s
@@ -307,7 +399,7 @@ class CrankCadenceTracker:
 
 
 def parse_mass_kg(raw_text: str) -> "float | None":
-    """Parst eine positive Masse in kg (akzeptiert Punkt und Komma)."""
+    """Parses a positive mass in kg (accepts dot and comma)."""
     try:
         val = float(raw_text.strip().replace(",", "."))
     except ValueError:
@@ -318,7 +410,7 @@ def parse_mass_kg(raw_text: str) -> "float | None":
 
 
 class CalibrationManager:
-    """Führt 30-s-Nullpunkt- und Lastmessungen durch und berechnet Offset & Scale."""
+    """Runs 30 s zero-point and load measurements and computes offset & scale."""
 
     def __init__(self, duration_s: float = CALIBRATION_DURATION_S):
         self.duration_s = duration_s
@@ -584,67 +676,64 @@ class LivePlotter:
                 "time": deque(maxlen=MAX_POINTS),
                 "accAngle": deque(maxlen=MAX_POINTS),
                 "crankAngle": deque(maxlen=MAX_POINTS),
-                "omega": deque(maxlen=MAX_POINTS),
+                "omegaRpm": deque(maxlen=MAX_POINTS),
+                "cadenceRpm": deque(maxlen=MAX_POINTS),
                 "fLeft": deque(maxlen=MAX_POINTS),
                 "fRight": deque(maxlen=MAX_POINTS),
-                "torque": deque(maxlen=MAX_POINTS),
                 "powerInstant": deque(maxlen=MAX_POINTS),
                 "powerFiltered": deque(maxlen=MAX_POINTS),
             }
             self.angle_fields = {"accAngle", "crankAngle"}
 
-            # Subplot 1: Angles [°] (left) + omega [rad/s] (right)
-            p0 = self.graphics.addPlot(row=0, col=0, title="Angles & Angular Velocity")
+            # Subplot 1: Angles [°] (left) + Cadence [RPM] (right)
+            p0 = self.graphics.addPlot(row=0, col=0, title="Angles & Cadence")
             p0.setLabel("left", "Angle [°]")
             p0.setYRange(-5, 365, padding=0)
             p0.enableAutoRange(axis=pg.ViewBox.YAxis, enable=False)
             p0.getAxis("left").setTicks([[(v, str(v)) for v in (0, 90, 180, 270, 360)]])
-            legend0 = p0.addLegend(offset=(10, 10), colCount=3)
+            legend0 = p0.addLegend(offset=(10, 10), colCount=4)
 
             l_acc = p0.plot(pen=pg.mkPen((96, 165, 250, 180), width=1), name="accAngle [°]", connect="finite")
             l_crank = p0.plot(pen=pg.mkPen("#fb923c", width=1), name="crankAngle [°]", connect="finite")
 
-            p0_r = self._create_right_axis(p0, "omega [rad/s]", "#4ade80")
+            p0_r = self._create_right_axis(p0, "Cadence [RPM]", "#4ade80")
             self._add_zero_line(p0_r)
-            l_omega = pg.PlotDataItem(
+            l_omega_rpm = pg.PlotDataItem(
                 pen=pg.mkPen("#4ade80", width=1),
-                name="omega [rad/s]",
+                name="omega [RPM]",
             )
-            p0_r.addItem(l_omega)
-            legend0.addItem(l_omega, "omega [rad/s]")
+            l_crank_rpm = pg.PlotDataItem(
+                pen=pg.mkPen("#c084fc", width=1),
+                name="Crank [RPM]",
+            )
+            p0_r.addItem(l_omega_rpm)
+            p0_r.addItem(l_crank_rpm)
+            legend0.addItem(l_omega_rpm, "omega [RPM]")
+            legend0.addItem(l_crank_rpm, "Crank [RPM]")
             p0_r.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
 
             self.lines["accAngle"] = l_acc
             self.lines["crankAngle"] = l_crank
-            self.lines["omega"] = l_omega
+            self.lines["omegaRpm"] = l_omega_rpm
+            self.lines["cadenceRpm"] = l_crank_rpm
             self.plots.append(p0)
             self.autoscale_vbs.append(p0_r)
 
-            # Subplot 2: Forces [N] (left) + Torque [Nm] (right)
-            p1 = self.graphics.addPlot(row=1, col=0, title="Forces & Torque")
+            # Subplot 2: Forces [N]
+            p1 = self.graphics.addPlot(row=1, col=0, title="Forces")
             p1.setXLink(p0)
             p1.setLabel("left", "Force [N]")
             self._add_zero_line(p1)
-            legend1 = p1.addLegend(offset=(10, 10), colCount=3)
+            p1.addLegend(offset=(10, 10), colCount=2)
 
             l_fl = p1.plot(pen=pg.mkPen("#60a5fa", width=1), name="fLeft [N]")
             l_fr = p1.plot(pen=pg.mkPen("#fb923c", width=1), name="fRight [N]")
             p1.vb.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
 
-            p1_r = self._create_right_axis(p1, "Torque [Nm]", "#f87171")
-            l_torque = pg.PlotDataItem(
-                pen=pg.mkPen("#f87171", width=1),
-                name="torque [Nm]",
-            )
-            p1_r.addItem(l_torque)
-            legend1.addItem(l_torque, "torque [Nm]")
-            p1_r.enableAutoRange(axis=pg.ViewBox.YAxis, enable=True)
-
             self.lines["fLeft"] = l_fl
             self.lines["fRight"] = l_fr
-            self.lines["torque"] = l_torque
             self.plots.append(p1)
-            self.autoscale_vbs.extend([p1.vb, p1_r])
+            self.autoscale_vbs.append(p1.vb)
 
             # Subplot 3: Power [W]
             p2 = self.graphics.addPlot(row=2, col=0, title="Power")
@@ -870,10 +959,10 @@ class LivePlotter:
         if USE_DEBUG_MODE:
             self.data["accAngle"].append(math.degrees(packet["accAngle"]) % 360.0)
             self.data["crankAngle"].append(math.degrees(packet["crankAngle"]) % 360.0)
-            self.data["omega"].append(packet["omega"])
+            self.data["omegaRpm"].append(packet["omega"] * 60.0 / (2.0 * math.pi))
+            self.data["cadenceRpm"].append(crank_rpm)
             self.data["fLeft"].append(packet["fLeft"])
             self.data["fRight"].append(packet["fRight"])
-            self.data["torque"].append(packet["torque"])
             self.data["powerInstant"].append(packet["powerInstant"])
             self.data["powerFiltered"].append(packet["powerFiltered"])
             ev = self.cal.add_sample(packet["fLeft"], packet["fRight"])
@@ -901,6 +990,7 @@ class LivePlotter:
                 if self.cal_status_label is not None:
                     self.cal_status_label.setText(f"{mode_label}: {rem:4.1f}s ({len(self.cal.samples_left)} Pkt)")
 
+        bat_str = f"{battery_level:3d}%" if battery_level is not None else " --%"
         if self.last_packet is not None and self.data["time"]:
             dt = self.data["time"][-1] - self.data["time"][0]
             rate_hz = (len(self.data["time"]) - 1) / dt if len(self.data["time"]) >= 2 and dt > 0 else 0.0
@@ -918,7 +1008,8 @@ class LivePlotter:
                 hud = (
                     f"Power: {power:6.1f} W  |  "
                     f"Cadence: {omega_rpm:5.1f} RPM (Crank: {crank_rpm:5.1f})  |  "
-                    f"Revs: {revs:5d}  |  Angle: {angle_deg:5.1f}°  |  Rate: {rate_hz:4.1f} Hz  |  Plot: {plot_fps:4.1f} FPS"
+                    f"Revs: {revs:5d}  |  Angle: {angle_deg:5.1f}°  |  Rate: {rate_hz:4.1f} Hz  |  "
+                    f"Plot: {plot_fps:4.1f} FPS  |  Akku: {bat_str}"
                 )
             else:
                 power = self.last_packet["instantaneousPower"]
@@ -929,9 +1020,12 @@ class LivePlotter:
                 hud = (
                     f"Power: {power:5d} W  |  "
                     f"Cadence: {self.cadence.rpm:5.1f} RPM  |  "
-                    f"Balance: {bal_str}  |  Revs: {revs_str}  |  Rate: {rate_hz:4.1f} Hz  |  Plot: {plot_fps:4.1f} FPS"
+                    f"Balance: {bal_str}  |  Revs: {revs_str}  |  Rate: {rate_hz:4.1f} Hz  |  "
+                    f"Plot: {plot_fps:4.1f} FPS  |  Akku: {bat_str}"
                 )
             self.hud_label.setText(hud)
+        elif battery_level is not None:
+            self.hud_label.setText(f"Warte auf Daten...  |  Akku: {bat_str}")
 
     def render_plot(self):
         if not self.has_new_data or not self.data["time"]:

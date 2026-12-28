@@ -163,7 +163,8 @@ void step(uint32_t now) {
         powerInstant,
         powerFiltered,
         crankRevolutions,
-        lastCrankTimestamp
+        lastCrankTimestamp,
+        now
     );
 }
 
