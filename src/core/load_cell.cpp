@@ -23,7 +23,7 @@ LoadCell::LoadCell(uint8_t pinDt, uint8_t pinSck, uint8_t isrIndex)
       _forceInitialized(false),
       _interruptAttached(false),
       _scale(1.0f),
-      _offset(0),
+      _offset(-394300),
       _fPrev(0.0f),
       _fNext(0.0f),
       _tPrev(0),
