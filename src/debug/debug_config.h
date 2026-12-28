@@ -11,5 +11,5 @@
 #endif
 
 #ifndef DEBUG_VIA_BLE
-#define DEBUG_VIA_BLE 0
+#define DEBUG_VIA_BLE 1
 #endif
