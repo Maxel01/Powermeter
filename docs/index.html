@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <title>BikePowermeter Logger</title>
+  <link rel="manifest" href="./manifest.json">
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --purple: #a855f7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      min-height: 100vh;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .badges {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      color: var(--muted);
+    }
+
+    .badge.connected {
+      color: #dcfce7;
+      background: #14532d;
+      border-color: var(--green);
+    }
+
+    .badge.connecting {
+      color: #fef3c7;
+      background: #78350f;
+      border-color: var(--amber);
+    }
+
+    .warning {
+      display: none;
+      background: #450a0a;
+      border: 1px solid var(--red);
+      color: #fecaca;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      line-height: 1.4;
+      margin-bottom: 12px;
+    }
+
+    .mode-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .mode-btn {
+      flex: 1;
+      min-height: 44px;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background: #1d4ed8;
+      border-color: var(--primary);
+      color: var(--text);
+    }
+
+    .mode-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .tile {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .tile-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+
+    .tile-value {
+      font-size: 1.75rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+
+    .tile-sub {
+      margin-top: 4px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 12px;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+
+    .legend {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 4px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 180px;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .btn {
+      min-height: 48px;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--card);
+      cursor: pointer;
+      padding: 0 12px;
+    }
+
+    .btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    .btn.primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .btn.recording {
+      background: #14532d;
+      border-color: var(--green);
+      color: #dcfce7;
+    }
+
+    .btn.danger {
+      background: #7f1d1d;
+      border-color: var(--red);
+      color: #fee2e2;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+    }
+
+    .toggles label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggles input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--primary);
+    }
+
+    .log-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .log-title {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+
+    .log-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      max-height: 150px;
+      overflow-y: auto;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>BikePowermeter Logger</h1>
+    <div class="badges">
+      <span id="batteryBadge" class="badge">Akku: --%</span>
+      <span id="statusBadge" class="badge">Getrennt</span>
+    </div>
+  </header>
+
+  <div id="btWarning" class="warning">
+    <strong>Web Bluetooth nicht verfügbar.</strong><br>
+    Bitte diese Seite in <strong>Android Chrome</strong> (oder Desktop Chrome/Edge) über
+    <code>https://</code> (z. B. GitHub Pages) oder <code>http://localhost</code> öffnen.
+    Direkt über <code>file://</code> wird Web Bluetooth von Chrome blockiert.
+  </div>
+
+  <div class="mode-row">
+    <button id="modeDebugBtn" class="mode-btn active" type="button">Debug (25 Hz)</button>
+    <button id="modeCyclingBtn" class="mode-btn" type="button">Cycling (2A63)</button>
+  </div>
+
+  <div class="grid">
+    <div class="tile">
+      <div class="tile-label">Leistung</div>
+      <div id="valPower" class="tile-value">-- W</div>
+      <div id="subPower" class="tile-sub">Instant: -- W</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Kadenz</div>
+      <div id="valCadence" class="tile-value">-- RPM</div>
+      <div id="subCadence" class="tile-sub">Crank: -- RPM</div>
+    </div>
+    <div class="tile">
+      <div id="lblForce" class="tile-label">Kraft</div>
+      <div id="valForce" class="tile-value">-- N</div>
+      <div id="subForce" class="tile-sub">Rechts: -- N</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Drehmoment</div>
+      <div id="valTorque" class="tile-value">-- Nm</div>
+      <div id="subTorque" class="tile-sub">omega: -- rad/s</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Winkel / Revs</div>
+      <div id="valAngle" class="tile-value">--°</div>
+      <div id="subRevs" class="tile-sub">Revs: --</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Aufnahme</div>
+      <div id="valPackets" class="tile-value">0</div>
+      <div id="subRecording" class="tile-sub">00:00 | 0.0 Hz</div>
+    </div>
+  </div>
+
+  <div class="chart-card">
+    <div class="chart-header">
+      <div class="legend">
+        <span><span class="legend-dot" style="background:#ef4444"></span>Power [W]</span>
+        <span id="legendSecond"><span class="legend-dot" style="background:#3b82f6"></span>Force L [N]</span>
+      </div>
+      <span id="chartRange">10 s</span>
+    </div>
+    <canvas id="liveChart"></canvas>
+  </div>
+
+  <div class="controls">
+    <button id="connectBtn" class="btn primary" type="button">Verbinden</button>
+    <button id="recordBtn" class="btn" type="button">Aufnahme: AUS</button>
+    <button id="saveBtn" class="btn" type="button" disabled>CSV speichern</button>
+    <button id="clearBtn" class="btn" type="button" disabled>Log leeren</button>
+  </div>
+
+  <div class="toggles">
+    <label>
+      <input id="autoReconnectCb" type="checkbox" checked>
+      Auto-Reconnect
+    </label>
+    <label>
+      <input id="wakeLockCb" type="checkbox" checked>
+      Display wach halten
+    </label>
+  </div>
+
+  <div class="log-card">
+    <div class="log-title">Status-Log</div>
+    <div id="logBox" class="log-box"></div>
+  </div>
+
+  <script>
+    "use strict";
+
+    // =========================================================================
+    // BLE UUIDs & CSV Headers (1:1 compatible with tools/ble/ble.py & analyze.py)
+    // =========================================================================
+    const CYCLING_POWER_SERVICE_UUID = 0x1818;
+    const CYCLING_POWER_CHAR_UUID = 0x2a63;
+    const DEBUG_SERVICE_UUID = "6e400001-b0ec-4884-8fea-f66f43393e3f";
+    const DEBUG_CHAR_UUID = "6e400002-b0ec-4884-8fea-f66f43393e3f";
+    const BATTERY_SERVICE_UUID = 0x180f;
+    const BATTERY_CHAR_UUID = 0x2a19;
+
+    const DEBUG_CSV_HEADER =
+      "timestamp,omega,accAngle,crankAngle,fLeft,fRight,fLeftPrev,fLeftNext,torque,powerInstant,powerFiltered,crankRevolutions,lastCrankTimestamp";
+    const CYCLING_CSV_HEADER =
+      "timestamp,flags,instantaneousPower,pedalPowerBalance,crankRevolutions,lastCrankTimestamp";
+
+    const CHART_WINDOW_S = 10;
+    const CHART_RENDER_INTERVAL_MS = 66; // ~15 FPS
+    const RECONNECT_DELAY_MS = 2500;
+    const MAX_LOG_LINES = 25;
+
+    // =========================================================================
+    // State
+    // =========================================================================
+    let mode = "debug"; // "debug" | "cycling"
+    let device = null;
+    let activeChar = null;
+    let batteryChar = null;
+    let isConnected = false;
+    let userDisconnected = false;
+    let isRecording = false;
+    let reconnectTimer = null;
+    let wakeLock = null;
+
+    let csvRows = [];
+    let recordStartMs = null;
+    let recentTimestamps = []; // wall time [s] for live rate
+    let chartSamples = [];     // { t, power, second }
+    let lastRenderMs = 0;
+
+    let prevRevs = null;
+    let prevCrankTs = null;
+    let lastCrankEventWallS = null;
+    let crankRpm = 0.0;
+
+    const eventLines = [];
+
+    // =========================================================================
+    // DOM References
+    // =========================================================================
+    const el = (id) => document.getElementById(id);
+    const btWarning = el("btWarning");
+    const statusBadge = el("statusBadge");
+    const batteryBadge = el("batteryBadge");
+    const modeDebugBtn = el("modeDebugBtn");
+    const modeCyclingBtn = el("modeCyclingBtn");
+    const connectBtn = el("connectBtn");
+    const recordBtn = el("recordBtn");
+    const saveBtn = el("saveBtn");
+    const clearBtn = el("clearBtn");
+    const autoReconnectCb = el("autoReconnectCb");
+    const wakeLockCb = el("wakeLockCb");
+    const logBox = el("logBox");
+    const canvas = el("liveChart");
+    const ctx = canvas.getContext("2d");
+
+    if (!navigator.bluetooth) {
+      btWarning.style.display = "block";
+      connectBtn.disabled = true;
+    }
+
+    // =========================================================================
+    // Helpers
+    // =========================================================================
+    function addLog(msg) {
+      const now = new Date();
+      const ts = now.toTimeString().slice(0, 8);
+      eventLines.push(`[${ts}] ${msg}`);
+      if (eventLines.length > MAX_LOG_LINES) {
+        eventLines.shift();
+      }
+      logBox.textContent = eventLines.join("\n");
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function setConnectionStatus(state, text) {
+      statusBadge.textContent = text;
+      statusBadge.className = "badge";
+      if (state === "connected") {
+        statusBadge.classList.add("connected");
+      } else if (state === "connecting") {
+        statusBadge.classList.add("connecting");
+      }
+    }
+
+    function formatDuration(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const min = Math.floor(totalSec / 60);
+      const sec = totalSec % 60;
+      return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+    }
+
+    function makeFilename(currentMode) {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, "0");
+      const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+      return `${stamp}_${currentMode}.csv`;
+    }
+
+    function updateModeUI() {
+      const isDebug = mode === "debug";
+      modeDebugBtn.classList.toggle("active", isDebug);
+      modeCyclingBtn.classList.toggle("active", !isDebug);
+      modeDebugBtn.disabled = isConnected;
+      modeCyclingBtn.disabled = isConnected;
+
+      el("lblForce").textContent = isDebug ? "Kraft" : "Balance";
+      el("legendSecond").innerHTML = isDebug
+        ? '<span class="legend-dot" style="background:#3b82f6"></span>Force L [N]'
+        : '<span class="legend-dot" style="background:#22c55e"></span>Cadence [RPM]';
+    }
+
+    function updateControlUI() {
+      connectBtn.textContent = isConnected || reconnectTimer ? "Trennen" : "Verbinden";
+      connectBtn.classList.toggle("danger", isConnected || reconnectTimer !== null);
+      connectBtn.classList.toggle("primary", !(isConnected || reconnectTimer !== null));
+
+      recordBtn.textContent = isRecording ? "Aufnahme: AN" : "Aufnahme: AUS";
+      recordBtn.classList.toggle("recording", isRecording);
+
+      const hasRows = csvRows.length > 0;
+      saveBtn.disabled = !hasRows;
+      clearBtn.disabled = !hasRows;
+    }
+
+    function resetCadence() {
+      prevRevs = null;
+      prevCrankTs = null;
+      lastCrankEventWallS = null;
+      crankRpm = 0.0;
+    }
+
+    function updateCrankCadence(revs, crankTs, wallS) {
+      if (revs === null || crankTs === null) {
+        return crankRpm;
+      }
+      if (prevRevs === null || prevCrankTs === null) {
+        prevRevs = revs;
+        prevCrankTs = crankTs;
+        lastCrankEventWallS = wallS;
+        return crankRpm;
+      }
+      const dRevs = (revs - prevRevs) & 0xffff;
+      const dTicks = (crankTs - prevCrankTs) & 0xffff;
+      if (dRevs > 0 && dTicks > 0) {
+        crankRpm = (dRevs / (dTicks / 1024.0)) * 60.0;
+        prevRevs = revs;
+        prevCrankTs = crankTs;
+        lastCrankEventWallS = wallS;
+      } else if (lastCrankEventWallS !== null && wallS - lastCrankEventWallS > 3.0) {
+        crankRpm = 0.0;
+      }
+      return crankRpm;
+    }
+
+    // =========================================================================
+    // Wake Lock
+    // =========================================================================
+    async function requestWakeLock() {
+      if (!("wakeLock" in navigator) || !wakeLockCb.checked) return;
+      if (wakeLock !== null) return;
+      try {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => {
+          wakeLock = null;
+        });
+      } catch (err) {
+        addLog(`Wake Lock nicht aktiv: ${err.message}`);
+      }
+    }
+
+    async function releaseWakeLock() {
+      if (wakeLock !== null) {
+        try {
+          await wakeLock.release();
+        } catch (_) {}
+        wakeLock = null;
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && isConnected && wakeLockCb.checked) {
+        requestWakeLock();
+      }
+    });
+
+    // =========================================================================
+    // Decoders (matching tools/ble/ble.py)
+    // =========================================================================
+    function decodeDebugPacket(dv) {
+      if (dv.byteLength < 44) return null;
+      return {
+        timestamp: Date.now() / 1000,
+        omega: dv.getFloat32(0, true),
+        accAngle: dv.getFloat32(4, true),
+        crankAngle: dv.getFloat32(8, true),
+        fLeft: dv.getFloat32(12, true),
+        fRight: dv.getFloat32(16, true),
+        fLeftPrev: dv.getFloat32(20, true),
+        fLeftNext: dv.getFloat32(24, true),
+        torque: dv.getFloat32(28, true),
+        powerInstant: dv.getFloat32(32, true),
+        powerFiltered: dv.getFloat32(36, true),
+        crankRevolutions: dv.getUint16(40, true),
+        lastCrankTimestamp: dv.getUint16(42, true),
+      };
+    }
+
+    function decodeCyclingPacket(dv) {
+      if (dv.byteLength < 8) return null;
+      const flags = dv.getUint16(0, true);
+      const instantaneousPower = dv.getInt16(2, true);
+      let offset = 4;
+      let pedalPowerBalance = null;
+      if ((flags & 0x01) !== 0 && dv.byteLength >= 9) {
+        pedalPowerBalance = dv.getUint8(offset) * 0.5;
+        offset += 1;
+      }
+      let crankRevolutions = null;
+      let lastCrankTimestamp = null;
+      if ((flags & 0x20) !== 0 && dv.byteLength >= offset + 4) {
+        crankRevolutions = dv.getUint16(offset, true);
+        lastCrankTimestamp = dv.getUint16(offset + 2, true);
+      }
+      return {
+        timestamp: Date.now() / 1000,
+        flags,
+        instantaneousPower,
+        pedalPowerBalance,
+        crankRevolutions,
+        lastCrankTimestamp,
+      };
+    }
+
+    function packetToCsvLine(pkt) {
+      if (mode === "debug") {
+        return [
+          pkt.timestamp,
+          pkt.omega,
+          pkt.accAngle,
+          pkt.crankAngle,
+          pkt.fLeft,
+          pkt.fRight,
+          pkt.fLeftPrev,
+          pkt.fLeftNext,
+          pkt.torque,
+          pkt.powerInstant,
+          pkt.powerFiltered,
+          pkt.crankRevolutions,
+          pkt.lastCrankTimestamp,
+        ].join(",");
+      }
+      return [
+        pkt.timestamp,
+        pkt.flags,
+        pkt.instantaneousPower,
+        pkt.pedalPowerBalance === null ? "" : pkt.pedalPowerBalance,
+        pkt.crankRevolutions === null ? "" : pkt.crankRevolutions,
+        pkt.lastCrankTimestamp === null ? "" : pkt.lastCrankTimestamp,
+      ].join(",");
+    }
+
+    // =========================================================================
+    // Chart Rendering
+    // =========================================================================
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(1, Math.round(rect.width * dpr));
+      const h = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { width: rect.width, height: rect.height };
+    }
+
+    function drawSeries(samples, key, color, xMin, xMax, width, height, padLeft, padRight, padTop, padBottom) {
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+      let yMin = Infinity;
+      let yMax = -Infinity;
+      for (const s of samples) {
+        const v = s[key];
+        if (!Number.isFinite(v)) continue;
+        if (v < yMin) yMin = v;
+        if (v > yMax) yMax = v;
+      }
+      if (!Number.isFinite(yMin) || !Number.isFinite(yMax)) return { yMin: 0, yMax: 0 };
+      if (yMax === yMin) {
+        yMin -= 1;
+        yMax += 1;
+      }
+      const margin = (yMax - yMin) * 0.1;
+      const lo = yMin - margin;
+      const hi = yMax + margin;
+
+      const mapX = (t) => padLeft + ((t - xMin) / Math.max(0.001, xMax - xMin)) * plotW;
+      const mapY = (v) => padTop + (1 - (v - lo) / (hi - lo)) * plotH;
+
+      // Zero line for primary power series
+      if (key === "power" && lo < 0 && hi > 0) {
+        const y0 = mapY(0);
+        ctx.strokeStyle = "rgba(148,163,184,0.35)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y0);
+        ctx.lineTo(padLeft + plotW, y0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      let started = false;
+      for (const s of samples) {
+        const v = s[key];
+        if (!Number.isFinite(v)) {
+          started = false;
+          continue;
+        }
+        const x = mapX(s.t);
+        const y = mapY(v);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      }
+      ctx.stroke();
+
+      return { yMin, yMax };
+    }
+
+    function renderChart(force = false) {
+      const nowMs = performance.now();
+      if (!force && nowMs - lastRenderMs < CHART_RENDER_INTERVAL_MS) return;
+      lastRenderMs = nowMs;
+
+      const { width, height } = resizeCanvas();
+      ctx.clearRect(0, 0, width, height);
+
+      const padLeft = 42;
+      const padRight = 42;
+      const padTop = 10;
+      const padBottom = 18;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      ctx.strokeStyle = "rgba(148,163,184,0.18)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padLeft, padTop, plotW, plotH);
+
+      if (chartSamples.length < 2) {
+        ctx.fillStyle = "#64748b";
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Warte auf Daten...", padLeft + plotW / 2, padTop + plotH / 2 + 4);
+        return;
+      }
+
+      const xMax = chartSamples[chartSamples.length - 1].t;
+      const xMin = xMax - CHART_WINDOW_S;
+
+      const pStats = drawSeries(chartSamples, "power", "#ef4444", xMin, xMax, width, height, padLeft, padRight, padTop, padBottom);
+      const sColor = mode === "debug" ? "#3b82f6" : "#22c55e";
+      const sStats = drawSeries(chartSamples, "second", sColor, xMin, xMax, width, height, padLeft, padRight, padTop, padBottom);
+
+      ctx.font = "10px ui-monospace, monospace";
+      ctx.fillStyle = "#fca5a5";
+      ctx.textAlign = "right";
+      ctx.fillText(pStats.yMax.toFixed(0), padLeft - 4, padTop + 9);
+      ctx.fillText(pStats.yMin.toFixed(0), padLeft - 4, padTop + plotH);
+
+      ctx.fillStyle = mode === "debug" ? "#93c5fd" : "#86efac";
+      ctx.textAlign = "left";
+      ctx.fillText(sStats.yMax.toFixed(0), padLeft + plotW + 4, padTop + 9);
+      ctx.fillText(sStats.yMin.toFixed(0), padLeft + plotW + 4, padTop + plotH);
+
+      ctx.fillStyle = "#64748b";
+      ctx.textAlign = "center";
+      ctx.fillText(`-${CHART_WINDOW_S}s`, padLeft + 12, height - 4);
+      ctx.fillText("0s", padLeft + plotW - 6, height - 4);
+    }
+
+    // =========================================================================
+    // Notification Handling
+    // =========================================================================
+    function handleNotification(event) {
+      const dv = event.target.value;
+      const pkt = mode === "debug" ? decodeDebugPacket(dv) : decodeCyclingPacket(dv);
+      if (!pkt) return;
+
+      const wallS = pkt.timestamp;
+      recentTimestamps.push(wallS);
+      while (recentTimestamps.length > 1 && wallS - recentTimestamps[0] > 2.0) {
+        recentTimestamps.shift();
+      }
+      const rateHz =
+        recentTimestamps.length >= 2 && wallS > recentTimestamps[0]
+          ? (recentTimestamps.length - 1) / (wallS - recentTimestamps[0])
+          : 0.0;
+
+      const rpm = updateCrankCadence(pkt.crankRevolutions, pkt.lastCrankTimestamp, wallS);
+
+      if (isRecording) {
+        if (recordStartMs === null) recordStartMs = Date.now();
+        csvRows.push(packetToCsvLine(pkt));
+        saveBtn.disabled = false;
+        clearBtn.disabled = false;
+      }
+
+      if (mode === "debug") {
+        const omegaRpm = (pkt.omega * 60.0) / (2.0 * Math.PI);
+        const angleDeg = (((pkt.crankAngle * 180.0) / Math.PI) % 360 + 360) % 360;
+
+        el("valPower").textContent = `${pkt.powerFiltered.toFixed(1)} W`;
+        el("subPower").textContent = `Instant: ${pkt.powerInstant.toFixed(1)} W`;
+        el("valCadence").textContent = `${omegaRpm.toFixed(1)} RPM`;
+        el("subCadence").textContent = `Crank: ${rpm.toFixed(1)} RPM`;
+        el("valForce").textContent = `${pkt.fLeft.toFixed(1)} N`;
+        el("subForce").textContent = `Rechts: ${pkt.fRight.toFixed(1)} N`;
+        el("valTorque").textContent = `${pkt.torque.toFixed(2)} Nm`;
+        el("subTorque").textContent = `omega: ${pkt.omega.toFixed(2)} rad/s`;
+        el("valAngle").textContent = `${angleDeg.toFixed(0)}°`;
+        el("subRevs").textContent = `Revs: ${pkt.crankRevolutions}`;
+
+        chartSamples.push({ t: wallS, power: pkt.powerFiltered, second: pkt.fLeft });
+      } else {
+        el("valPower").textContent = `${pkt.instantaneousPower} W`;
+        el("subPower").textContent = `Flags: 0x${pkt.flags.toString(16)}`;
+        el("valCadence").textContent = `${rpm.toFixed(1)} RPM`;
+        el("subCadence").textContent = "Aus Crank-Events";
+        el("valForce").textContent = pkt.pedalPowerBalance === null ? "-- %" : `${pkt.pedalPowerBalance.toFixed(1)} %`;
+        el("subForce").textContent = "Links-Anteil";
+        el("valTorque").textContent = "-- Nm";
+        el("subTorque").textContent = "Nur im Debug-Mode";
+        el("valAngle").textContent = "--°";
+        el("subRevs").textContent = `Revs: ${pkt.crankRevolutions === null ? "--" : pkt.crankRevolutions}`;
+
+        chartSamples.push({ t: wallS, power: pkt.instantaneousPower, second: rpm });
+      }
+
+      while (chartSamples.length > 1 && wallS - chartSamples[0].t > CHART_WINDOW_S) {
+        chartSamples.shift();
+      }
+
+      el("valPackets").textContent = String(csvRows.length);
+      const elapsedMs = recordStartMs !== null ? Date.now() - recordStartMs : 0;
+      el("subRecording").textContent = `${formatDuration(elapsedMs)} | ${rateHz.toFixed(1)} Hz`;
+
+      renderChart(false);
+    }
+
+    // =========================================================================
+    // BLE Connection & Auto-Reconnect
+    // =========================================================================
+    function clearReconnectTimer() {
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    }
+
+    async function subscribeBattery(server) {
+      try {
+        const svc = await server.getPrimaryService(BATTERY_SERVICE_UUID);
+        batteryChar = await svc.getCharacteristic(BATTERY_CHAR_UUID);
+        const val = await batteryChar.readValue();
+        batteryBadge.textContent = `Akku: ${val.getUint8(0)}%`;
+        batteryChar.addEventListener("characteristicvaluechanged", (ev) => {
+          batteryBadge.textContent = `Akku: ${ev.target.value.getUint8(0)}%`;
+        });
+        await batteryChar.startNotifications();
+      } catch (_) {
+        batteryChar = null;
+      }
+    }
+
+    async function connectToDevice(targetDevice) {
+      clearReconnectTimer();
+      setConnectionStatus("connecting", "Verbinde...");
+      addLog(`Verbinde mit ${targetDevice.name || targetDevice.id} (${mode})...`);
+
+      const server = await targetDevice.gatt.connect();
+      const serviceUuid = mode === "debug" ? DEBUG_SERVICE_UUID : CYCLING_POWER_SERVICE_UUID;
+      const charUuid = mode === "debug" ? DEBUG_CHAR_UUID : CYCLING_POWER_CHAR_UUID;
+
+      const service = await server.getPrimaryService(serviceUuid);
+      activeChar = await service.getCharacteristic(charUuid);
+      activeChar.addEventListener("characteristicvaluechanged", handleNotification);
+      await activeChar.startNotifications();
+
+      await subscribeBattery(server);
+
+      isConnected = true;
+      setConnectionStatus("connected", "Verbunden");
+      addLog(`Verbunden (${mode === "debug" ? "Debug 25 Hz" : "Cycling 2A63"}).`);
+
+      if (!isRecording) {
+        isRecording = true;
+        if (recordStartMs === null) recordStartMs = Date.now();
+        addLog("Aufnahme automatisch gestartet.");
+      }
+
+      if (wakeLockCb.checked) {
+        await requestWakeLock();
+      }
+
+      updateModeUI();
+      updateControlUI();
+    }
+
+    function scheduleReconnect() {
+      if (userDisconnected || !autoReconnectCb.checked || !device) return;
+      clearReconnectTimer();
+      setConnectionStatus("connecting", "Reconnect...");
+      addLog(`Verbindung verloren — neuer Versuch in ${RECONNECT_DELAY_MS / 1000} s.`);
+      updateControlUI();
+
+      reconnectTimer = setTimeout(async () => {
+        reconnectTimer = null;
+        if (userDisconnected || !device) return;
+        try {
+          await connectToDevice(device);
+        } catch (err) {
+          addLog(`Reconnect fehlgeschlagen: ${err.message}`);
+          scheduleReconnect();
+        }
+      }, RECONNECT_DELAY_MS);
+    }
+
+    function onDisconnected() {
+      isConnected = false;
+      activeChar = null;
+      batteryChar = null;
+      resetCadence();
+      recentTimestamps = [];
+      updateModeUI();
+
+      if (userDisconnected) {
+        setConnectionStatus("disconnected", "Getrennt");
+        addLog("Getrennt.");
+        releaseWakeLock();
+        updateControlUI();
+      } else {
+        scheduleReconnect();
+      }
+    }
+
+    async function handleConnectClick() {
+      if (isConnected || reconnectTimer !== null) {
+        userDisconnected = true;
+        clearReconnectTimer();
+        if (device && device.gatt && device.gatt.connected) {
+          device.gatt.disconnect();
+        } else {
+          isConnected = false;
+          setConnectionStatus("disconnected", "Getrennt");
+          releaseWakeLock();
+          updateModeUI();
+          updateControlUI();
+        }
+        return;
+      }
+
+      userDisconnected = false;
+      try {
+        device = await navigator.bluetooth.requestDevice({
+          filters: [
+            { services: [CYCLING_POWER_SERVICE_UUID] },
+            { namePrefix: "BikePowermeter" },
+          ],
+          optionalServices: [DEBUG_SERVICE_UUID, BATTERY_SERVICE_UUID],
+        });
+        device.addEventListener("gattserverdisconnected", onDisconnected);
+        await connectToDevice(device);
+      } catch (err) {
+        setConnectionStatus("disconnected", "Getrennt");
+        if (err.name !== "NotFoundError") {
+          addLog(`Fehler: ${err.message}`);
+        } else {
+          addLog("Geräteauswahl abgebrochen.");
+        }
+        updateControlUI();
+      }
+    }
+
+    // =========================================================================
+    // CSV Export
+    // =========================================================================
+    function downloadCsv() {
+      if (csvRows.length === 0) return;
+      const header = mode === "debug" ? DEBUG_CSV_HEADER : CYCLING_CSV_HEADER;
+      const content = header + "\n" + csvRows.join("\n") + "\n";
+      const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const filename = makeFilename(mode);
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      addLog(`CSV gespeichert: ${filename} (${csvRows.length} Zeilen)`);
+    }
+
+    // =========================================================================
+    // Event Listeners
+    // =========================================================================
+    modeDebugBtn.addEventListener("click", () => {
+      if (isConnected || mode === "debug") return;
+      if (csvRows.length > 0 && !confirm("Moduswechsel löscht die aktuelle Aufnahme. Fortfahren?")) return;
+      mode = "debug";
+      csvRows = [];
+      recordStartMs = null;
+      chartSamples = [];
+      el("valPackets").textContent = "0";
+      el("subRecording").textContent = "00:00 | 0.0 Hz";
+      updateModeUI();
+      updateControlUI();
+      renderChart(true);
+    });
+
+    modeCyclingBtn.addEventListener("click", () => {
+      if (isConnected || mode === "cycling") return;
+      if (csvRows.length > 0 && !confirm("Moduswechsel löscht die aktuelle Aufnahme. Fortfahren?")) return;
+      mode = "cycling";
+      csvRows = [];
+      recordStartMs = null;
+      chartSamples = [];
+      el("valPackets").textContent = "0";
+      el("subRecording").textContent = "00:00 | 0.0 Hz";
+      updateModeUI();
+      updateControlUI();
+      renderChart(true);
+    });
+
+    connectBtn.addEventListener("click", handleConnectClick);
+
+    recordBtn.addEventListener("click", () => {
+      isRecording = !isRecording;
+      if (isRecording && recordStartMs === null) {
+        recordStartMs = Date.now();
+      }
+      addLog(isRecording ? "Aufnahme gestartet." : "Aufnahme pausiert.");
+      updateControlUI();
+    });
+
+    saveBtn.addEventListener("click", downloadCsv);
+
+    clearBtn.addEventListener("click", () => {
+      if (csvRows.length > 0 && !confirm(`Alle ${csvRows.length} gespeicherten Zeilen wirklich löschen?`)) {
+        return;
+      }
+      csvRows = [];
+      recordStartMs = isRecording ? Date.now() : null;
+      chartSamples = [];
+      el("valPackets").textContent = "0";
+      el("subRecording").textContent = "00:00 | 0.0 Hz";
+      updateControlUI();
+      renderChart(true);
+      addLog("Log geleert.");
+    });
+
+    wakeLockCb.addEventListener("change", () => {
+      if (wakeLockCb.checked && isConnected) {
+        requestWakeLock();
+      } else {
+        releaseWakeLock();
+      }
+    });
+
+    window.addEventListener("resize", () => renderChart(true));
+
+    // Initial render
+    updateModeUI();
+    updateControlUI();
+    renderChart(true);
+    addLog("Bereit.");
+
+    // Offline caching via Service Worker
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
