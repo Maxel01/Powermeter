@@ -9,11 +9,10 @@ ImuLsm6ds3::ImuLsm6ds3(uint8_t address)
       interruptPin(PIN_LSM6DS3TR_C_INT1),
       interruptAttached(false) {
 
-    // Pre-configure initial settings
-    lsm.settings.accelRange = 4;        // ±4g
-    lsm.settings.accelSampleRate = 208; // 208 Hz
-    lsm.settings.gyroRange = 2000;      // ±2000 dps
-    lsm.settings.gyroSampleRate = 208;  // 208 Hz
+    // Must match full-scale ranges written in enableMeasurement(), since
+    // lsm.readFloatAccel*/readFloatGyro* scale raw values using these fields.
+    lsm.settings.accelRange = 4;   // ±4g
+    lsm.settings.gyroRange = 2000; // ±2000 dps
 }
 
 bool ImuLsm6ds3::begin() {
@@ -59,6 +58,11 @@ int ImuLsm6ds3::readGyroscope(float& x, float& y, float& z) {
 }
 
 void ImuLsm6ds3::enableMeasurement() {
+    // Restore Accelerometer High-Performance mode (XL_HM_MODE = 0 in CTRL6_C)
+    uint8_t ctrl6 = 0;
+    lsm.readRegister(&ctrl6, LSM6DS3_ACC_GYRO_CTRL6_C);
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL6_C, ctrl6 & ~LSM6DS3_ACC_GYRO_LP_XL_ENABLED);
+
     // Fast register write (~0.1 ms, without re-running full beginCore delay)
     // 208 Hz, ±4g Accelerometer, 100 Hz Anti-Aliasing Filter
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_208Hz | LSM6DS3_ACC_GYRO_FS_XL_4g | LSM6DS3_ACC_GYRO_BW_XL_100Hz);
@@ -66,8 +70,9 @@ void ImuLsm6ds3::enableMeasurement() {
     // 208 Hz, ±2000 dps Gyroscope
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, LSM6DS3_ACC_GYRO_ODR_G_208Hz | LSM6DS3_ACC_GYRO_FS_G_2000dps);
 
-    // Disable wake-up routing on INT1
+    // Disable wake-up routing on INT1 and embedded interrupt engine
     lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_DISABLED);
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_TAP_CFG1, 0x00);
 }
 
 void ImuLsm6ds3::disableMeasurement() {
@@ -82,20 +87,25 @@ void ImuLsm6ds3::enableWakeOnMotion(void (*onMotionCallback)()) {
     // 1. Power down Gyroscope
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, LSM6DS3_ACC_GYRO_ODR_G_POWER_DOWN);
 
-    // 2. Accelerometer in Low-Power 52 Hz Mode, ±4g
-    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_52Hz | LSM6DS3_ACC_GYRO_FS_XL_4g);
+    // 2. Enable Accelerometer Low-Power mode (XL_HM_MODE = 1 in CTRL6_C)
+    uint8_t ctrl6 = 0;
+    lsm.readRegister(&ctrl6, LSM6DS3_ACC_GYRO_CTRL6_C);
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL6_C, ctrl6 | LSM6DS3_ACC_GYRO_LP_XL_ENABLED);
 
-    // 3. Enable basic interrupts & slope filter (0x90 = INTERRUPTS_ENABLE | SLOPE_FDS)
+    // 3. Accelerometer in Low-Power 26 Hz Mode, ±4g (~40 uA)
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_26Hz | LSM6DS3_ACC_GYRO_FS_XL_4g);
+
+    // 4. Enable basic interrupts & slope filter (0x90 = INTERRUPTS_ENABLE | SLOPE_FDS)
     lsm.writeRegister(LSM6DS3_ACC_GYRO_TAP_CFG1, 0x90);
 
-    // 4. Set Wake-up threshold (1 LSB ~ 62.5 mg; 0x04 ~ 250 mg) and 1 ODR duration
+    // 5. Set Wake-up threshold (1 LSB ~ 62.5 mg; 0x04 ~ 250 mg) and 1 ODR duration (WAKE_DUR = 01 -> 0x20)
     lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_THS, 0x04);
-    lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_DUR, 0x01);
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_DUR, 1U << LSM6DS3_ACC_GYRO_WAKE_DUR_POSITION);
 
-    // 5. Route wake-up interrupt to INT1
+    // 6. Route wake-up interrupt to INT1
     lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_ENABLED);
 
-    // 6. Attach hardware pin interrupt once.
+    // 7. Attach hardware pin interrupt once.
     // Note: In Seeeduino mbed core 2.9.3, detachInterrupt() has a known bug where it deletes
     // the InterruptIn object without clearing the pointer to nullptr, causing a fatal double-free
     // crash when attachInterrupt() is called again. By attaching once and enabling/disabling
@@ -113,6 +123,7 @@ void ImuLsm6ds3::disableWakeOnMotion() {
     // Note: We do NOT call detachInterrupt() here to prevent the mbed core double-free bug.
     // Disabling INT1_WU on the LSM6DS3 prevents INT1 from being asserted.
     lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_DISABLED);
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_TAP_CFG1, 0x00);
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_POWER_DOWN);
 }
 
