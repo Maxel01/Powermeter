@@ -6,7 +6,8 @@ public:
     CadenceTracker(float fusionAlpha = 0.98f);
 
     void reset();
-    void update(float omega, float accAngle, float loopDtS);
+    // Returns true on the step when a forward crank revolution completes.
+    bool update(float omega, float accAngle, float loopDtS);
 
     float getCrankAngle() const { return _crankAngle; }
     uint16_t getRevolutions() const { return _revolutions; }

@@ -20,7 +20,7 @@ uint16_t CadenceTracker::computeCrankTimestamp() {
     return (uint16_t)(((uint64_t)millis() * 1024ULL) / 1000ULL);
 }
 
-void CadenceTracker::update(float omega, float accAngle, float loopDtS) {
+bool CadenceTracker::update(float omega, float accAngle, float loopDtS) {
     float predicted = _crankAngle + omega * loopDtS;
     if (predicted >= 2.0f * PI) predicted -= 2.0f * PI;
     if (predicted < 0.0f)        predicted += 2.0f * PI;
@@ -38,10 +38,13 @@ void CadenceTracker::update(float omega, float accAngle, float loopDtS) {
 
     // Forward-only revolution event at top-dead-center crossing (PI boundary):
     // Require increasing across PI without triggering on a backwards 0 -> 2*PI wrap-around.
+    bool revCompleted = false;
     if (_lastAngle < PI && _crankAngle >= PI && (_crankAngle - _lastAngle) < PI) {
         _revolutions++;
         _lastCrankTimestamp = computeCrankTimestamp();
+        revCompleted = true;
     }
 
     _lastAngle = _crankAngle;
+    return revCompleted;
 }

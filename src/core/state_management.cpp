@@ -61,7 +61,8 @@ void loopState() {
             }
 
             lastBleMs = now;
-            updateCyclingPowerMeasurementCharacteristic(powerFiltered, crankRevolutions, lastCrankTimestamp, pedalBalanceAvailable, pedalBalancePercent);
+            int16_t blePowerW = (int16_t)constrain((long)roundf(powerFiltered), 0L, 32767L);
+            updateCyclingPowerMeasurementCharacteristic(blePowerW, crankRevolutions, lastCrankTimestamp, pedalBalanceAvailable, pedalBalancePercent);
 
             static unsigned long lastBatteryMs = 0;
             if (now - lastBatteryMs >= BATTERY_INTERVAL_MS) {
@@ -72,7 +73,7 @@ void loopState() {
             DEBUG_PRINT("[BLE] CPS sent | Loop: ");
             DEBUG_PRINT(loopCounter * (1000UL / BLE_INTERVAL_MS));
             DEBUG_PRINT(" Hz | Power: ");
-            DEBUG_PRINT((int16_t)powerFiltered);
+            DEBUG_PRINT(blePowerW);
             DEBUG_PRINT(" W | Rev: ");
             DEBUG_PRINTLN(crankRevolutions);
             loopCounter = 0;
