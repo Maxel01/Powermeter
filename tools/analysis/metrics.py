@@ -690,6 +690,7 @@ def analyze_debug(
         "mean_all_w": float(df["powerInstant"].mean()),
         "mean_active_w": float(active_ped["powerInstant"].mean()) if not active_ped.empty else 0.0,
         "active_fraction_pct": float(100.0 * len(active_ped) / len(df)) if len(df) else 0.0,
+        "filtered_mean_w": float(df["powerFiltered"].mean()),
         "filtered_min_w": float(df["powerFiltered"].min()),
         "filtered_max_w": float(df["powerFiltered"].max()),
         "per_rev_mean_w": float(per_rev_df["mean_W"].mean()) if not per_rev_df.empty else 0.0,
@@ -917,7 +918,8 @@ def format_debug_report(res: dict, csv_path: Path, gpx_path: Path | None) -> str
         f"max 10s={pw['p10s_max_w']:.0f} W"
     )
     lines.append(
-        f"  0.5 s powerFiltered range: [{pw['filtered_min_w']:.1f}, {pw['filtered_max_w']:.1f}] W"
+        f"  Firmware powerFiltered: mean={pw['filtered_mean_w']:.1f} W | "
+        f"range=[{pw['filtered_min_w']:.1f}, {pw['filtered_max_w']:.1f}] W"
     )
     if pw["best_efforts_w"]:
         best_str = " | ".join(f"{k}s: {v:.0f} W" for k, v in pw["best_efforts_w"].items())

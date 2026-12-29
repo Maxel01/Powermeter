@@ -78,7 +78,7 @@ def plot_debug_dashboards(
         color="#94a3b8",
         linewidth=0.7,
         alpha=0.35,
-        label="powerFiltered (0.5s)",
+        label="powerFiltered (FW)",
     )
     ax_p.plot(t, ps["per_rev_w"], color="#f97316", linewidth=1.1, alpha=0.75, label="1-Rev [W]")
     ax_p.plot(t, ps["p3s_w"], color="#2563eb", linewidth=1.6, label="3 s Avg [W]")
