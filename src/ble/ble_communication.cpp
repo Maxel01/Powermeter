@@ -6,6 +6,7 @@
 BLEService cyclingPowerService("1818"); // Cycling Power Service
 BLECharacteristic cyclingPowerFeatureCharacteristic("2A65", BLERead, 4);
 BLECharacteristic cyclingPowerMeasurementCharacteristic("2A63", BLENotify, 9); // Max 9 bytes (with balance)
+BLECharacteristic cyclingPowerControlPointCharacteristic("2A66", BLEWrite | BLEIndicate, 20);
 BLECharacteristic sensorLocationCharacteristic("2A5D", BLERead, 1);
 
 BLEService batteryService("180F"); // Battery Service
@@ -28,14 +29,16 @@ void enableBLEAdvertising() {
 
         cyclingPowerService.addCharacteristic(cyclingPowerFeatureCharacteristic);
         cyclingPowerService.addCharacteristic(cyclingPowerMeasurementCharacteristic);
+        cyclingPowerService.addCharacteristic(cyclingPowerControlPointCharacteristic);
         cyclingPowerService.addCharacteristic(sensorLocationCharacteristic);
         BLE.addService(cyclingPowerService);
 
         batteryService.addCharacteristic(batteryLevelCharacteristic);
         BLE.addService(batteryService);
 
-        // Default feature set: Crank Revolution Data supported
-        uint32_t defaultFeatures = BleCpsFeature::CrankRevolutionDataSupported;
+        // Default feature set: Crank Revolution Data and Offset Compensation supported
+        uint32_t defaultFeatures = BleCpsFeature::CrankRevolutionDataSupported |
+                                   BleCpsFeature::OffsetCompensationSupported;
         uint8_t featureBytes[4];
         memcpy(featureBytes, &defaultFeatures, sizeof(featureBytes));
         cyclingPowerFeatureCharacteristic.writeValue(featureBytes, sizeof(featureBytes));
@@ -55,7 +58,8 @@ void enableBLEAdvertising() {
 void updateBleSensorFeatures(bool dualSided, bool leftConnected, bool rightConnected) {
     if (!bleInitialized) return;
 
-    uint32_t featureMask = BleCpsFeature::CrankRevolutionDataSupported;
+    uint32_t featureMask = BleCpsFeature::CrankRevolutionDataSupported |
+                           BleCpsFeature::OffsetCompensationSupported;
     SensorLocation location = SensorLocation::Other;
 
     if (dualSided) {
@@ -94,6 +98,42 @@ void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRe
         memcpy(&buf[4], &crankRevolutions, 2);
         memcpy(&buf[6], &lastCrankTimestamp, 2);
         cyclingPowerMeasurementCharacteristic.writeValue(buf, sizeof(buf));
+    }
+}
+
+bool readCyclingPowerControlPointCommand(uint8_t& opCode) {
+    if (!bleInitialized || !cyclingPowerControlPointCharacteristic.written()) {
+        return false;
+    }
+
+    int len = cyclingPowerControlPointCharacteristic.valueLength();
+    if (len < 1) {
+        return false;
+    }
+
+    opCode = cyclingPowerControlPointCharacteristic.value()[0];
+    return true;
+}
+
+void sendCyclingPowerControlPointResponse(uint8_t requestOpCode, uint8_t responseValue, bool hasParam, int16_t paramValue) {
+    if (!bleInitialized) return;
+
+    // Note: ArduinoBLE 2.1.1 sends an internal indication echo when a BLEWrite | BLEIndicate
+    // characteristic is written by the central; polling from loopState() ensures the real
+    // 0x20 response indication follows once calibration completes.
+    if (hasParam) {
+        uint8_t buf[5];
+        buf[0] = BleCpsControlOpCode::ResponseCode;
+        buf[1] = requestOpCode;
+        buf[2] = responseValue;
+        memcpy(&buf[3], &paramValue, 2); // little-endian sint16
+        cyclingPowerControlPointCharacteristic.writeValue(buf, sizeof(buf));
+    } else {
+        uint8_t buf[3];
+        buf[0] = BleCpsControlOpCode::ResponseCode;
+        buf[1] = requestOpCode;
+        buf[2] = responseValue;
+        cyclingPowerControlPointCharacteristic.writeValue(buf, sizeof(buf));
     }
 }
 

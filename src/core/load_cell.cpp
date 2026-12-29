@@ -26,6 +26,7 @@ LoadCell::LoadCell(uint8_t pinDt, uint8_t pinSck, uint8_t isrIndex)
       _interruptAttached(false),
       _scale(-0.001024f),
       _offset(-390694),
+      _lastRaw(0),
       _fPrev(0.0f),
       _fNext(0.0f),
       _tPrev(0),
@@ -135,6 +136,7 @@ bool LoadCell::update(uint32_t now) {
         return false;
     }
 
+    _lastRaw = raw;
     _connected = true;
 
     if (!_forceInitialized) {
@@ -179,4 +181,10 @@ float LoadCell::getForceAtTime(uint32_t now, float loopDtMs) const {
 
     float slope = (_fNext - _fPrev) / (float)dt;
     return _fPrev + slope * (tMid - (float)_tPrev);
+}
+
+void LoadCell::resetForceFilter() {
+    _fPrev = 0.0f;
+    _fNext = 0.0f;
+    _forceInitialized = false;
 }

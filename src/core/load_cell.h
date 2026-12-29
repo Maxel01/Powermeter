@@ -23,6 +23,8 @@ public:
     float getScale() const { return _scale; }
     void setOffset(long offset) { _offset = offset; }
     long getOffset() const { return _offset; }
+    long getLastRaw() const { return _lastRaw; }
+    void resetForceFilter();
 
     // Interrupt service callback
     void onDataReady();
@@ -39,6 +41,7 @@ private:
     bool _interruptAttached;
     float _scale;
     long _offset;
+    long _lastRaw;
 
     float _fPrev;
     float _fNext;

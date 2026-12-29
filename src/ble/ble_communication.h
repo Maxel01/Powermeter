@@ -18,6 +18,21 @@ enum class SensorLocation : uint8_t {
 namespace BleCpsFeature {
     const uint32_t PedalPowerBalanceSupported   = (1UL << 0);
     const uint32_t CrankRevolutionDataSupported = (1UL << 3);
+    const uint32_t OffsetCompensationSupported  = (1UL << 9);
+}
+
+// Cycling Power Control Point (0x2A66) OpCodes
+namespace BleCpsControlOpCode {
+    const uint8_t StartOffsetCompensation = 0x0C;
+    const uint8_t ResponseCode            = 0x20;
+}
+
+// Cycling Power Control Point (0x2A66) response values
+namespace BleCpsControlResponse {
+    const uint8_t Success            = 0x01;
+    const uint8_t OpCodeNotSupported = 0x02;
+    const uint8_t InvalidParameter   = 0x03;
+    const uint8_t OperationFailed    = 0x04;
 }
 
 // Cycling Power Measurement (0x2A63) 16-bit bitmask flags
@@ -30,5 +45,7 @@ namespace BleCpsMeasurementFlags {
 void enableBLEAdvertising();
 void updateBleSensorFeatures(bool dualSided, bool leftConnected, bool rightConnected);
 void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRevolutions, uint16_t lastCrankTimestamp, bool hasBalance = false, uint8_t pedalBalancePercent = 50);
+bool readCyclingPowerControlPointCommand(uint8_t& opCode);
+void sendCyclingPowerControlPointResponse(uint8_t requestOpCode, uint8_t responseValue, bool hasParam = false, int16_t paramValue = 0);
 void updateBatteryLevel(uint8_t batteryLevel);
 void disableBLEAdvertising();

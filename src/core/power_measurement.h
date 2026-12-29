@@ -22,3 +22,5 @@ void step(uint32_t now);
 float readAngularVelocity();
 float readAcceleratorAngle();
 void disablePowerMeasurement();
+
+void pollZeroCalibration(uint32_t now);

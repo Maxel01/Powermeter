@@ -60,6 +60,8 @@ void loopState() {
                 return;
             }
 
+            pollZeroCalibration(now);
+
             lastBleMs = now;
             int16_t blePowerW = (int16_t)constrain((long)roundf(powerFiltered), 0L, 32767L);
             updateCyclingPowerMeasurementCharacteristic(blePowerW, crankRevolutions, lastCrankTimestamp, pedalBalanceAvailable, pedalBalancePercent);

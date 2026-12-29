@@ -2,6 +2,7 @@
 #include "load_cell.h"
 #include "cadence_tracker.h"
 #include "power_calculator.h"
+#include "zero_calibration.h"
 #include "../ble/ble_communication.h"
 #include "../debug/debug_ble.h"
 
@@ -17,6 +18,7 @@ static LoadCell leftLoadCell(PIN_HX711_L_DT, PIN_HX711_L_SCK, 0);
 static LoadCell rightLoadCell(PIN_HX711_R_DT, PIN_HX711_R_SCK, 1);
 static CadenceTracker cadenceTracker(FUSION_ALPHA);
 static PowerCalculator powerCalculator(POWER_COAST_TIMEOUT_MS);
+static ZeroCalibrator zeroCalibrator(leftLoadCell, rightLoadCell, powerCalculator);
 
 // Public state variables for BLE and state management
 float powerInstant          = 0.0f;
@@ -54,6 +56,7 @@ void enablePowerMeasurement() {
 
     cadenceTracker.reset();
     powerCalculator.reset();
+    zeroCalibrator.cancel();
 
     balanceSumLeft = 0.0f;
     balanceSumRight = 0.0f;
@@ -67,9 +70,15 @@ void enablePowerMeasurement() {
 }
 
 void disablePowerMeasurement() {
+    zeroCalibrator.cancel();
     leftLoadCell.disable();
     rightLoadCell.disable();
     imu.disableMeasurement();
+}
+
+void pollZeroCalibration(uint32_t now) {
+    checkSensorConnectivity();
+    zeroCalibrator.pollBleControlPoint(now);
 }
 
 bool loopPowerMeasurement(uint32_t now) {
@@ -85,10 +94,11 @@ void step(uint32_t now) {
     float omega = readAngularVelocity();
     float accAngle = readAcceleratorAngle();
 
-    leftLoadCell.update(now);
-    rightLoadCell.update(now);
+    bool leftUpdated  = leftLoadCell.update(now);
+    bool rightUpdated = rightLoadCell.update(now);
 
     checkSensorConnectivity();
+    zeroCalibrator.update(now, omega, leftUpdated, rightUpdated);
 
     bool revCompleted = cadenceTracker.update(omega, accAngle, LOOP_DT_S);
 

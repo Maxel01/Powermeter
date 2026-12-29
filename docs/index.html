@@ -361,6 +361,7 @@
     <button id="recordBtn" class="btn" type="button">Aufnahme: AUS</button>
     <button id="saveBtn" class="btn" type="button" disabled>CSV speichern</button>
     <button id="clearBtn" class="btn" type="button" disabled>Log leeren</button>
+    <button id="zeroBtn" class="btn" type="button" style="grid-column: span 2;" disabled>Nullen (Zero)</button>
   </div>
 
   <div class="toggles">
@@ -387,6 +388,7 @@
     // =========================================================================
     const CYCLING_POWER_SERVICE_UUID = 0x1818;
     const CYCLING_POWER_CHAR_UUID = 0x2a63;
+    const CYCLING_POWER_CP_CHAR_UUID = 0x2a66;
     const DEBUG_SERVICE_UUID = "6e400001-b0ec-4884-8fea-f66f43393e3f";
     const DEBUG_CHAR_UUID = "6e400002-b0ec-4884-8fea-f66f43393e3f";
     const BATTERY_SERVICE_UUID = 0x180f;
@@ -410,7 +412,10 @@
     let mode = "debug"; // "debug" | "cycling"
     let device = null;
     let activeChar = null;
+    let controlPointChar = null;
     let batteryChar = null;
+    let zeroCalPending = false;
+    let zeroCalTimer = null;
     let isConnected = false;
     let userDisconnected = false;
     let isRecording = false;
@@ -448,6 +453,7 @@
     const recordBtn = el("recordBtn");
     const saveBtn = el("saveBtn");
     const clearBtn = el("clearBtn");
+    const zeroBtn = el("zeroBtn");
     const autoReconnectCb = el("autoReconnectCb");
     const wakeLockCb = el("wakeLockCb");
     const logBox = el("logBox");
@@ -521,6 +527,8 @@
       const hasRows = csvRows.length > 0;
       saveBtn.disabled = !hasRows;
       clearBtn.disabled = !hasRows;
+      zeroBtn.disabled = !isConnected || !controlPointChar || zeroCalPending;
+      zeroBtn.textContent = zeroCalPending ? "Nullung läuft..." : "Nullen (Zero)";
     }
 
     function resetCadence() {
@@ -947,6 +955,48 @@
       }
     }
 
+    function clearZeroCalTimer() {
+      if (zeroCalTimer !== null) {
+        clearTimeout(zeroCalTimer);
+        zeroCalTimer = null;
+      }
+    }
+
+    function handleControlPointIndication(event) {
+      const dv = event.target.value;
+      // Ignore stray write-echo indications emitted by ArduinoBLE 2.1.1 (first byte != 0x20).
+      if (dv.byteLength < 3 || dv.getUint8(0) !== 0x20) {
+        return;
+      }
+      const reqOpCode = dv.getUint8(1);
+      const status = dv.getUint8(2);
+      if (reqOpCode !== 0x0c) {
+        return;
+      }
+
+      clearZeroCalTimer();
+      zeroCalPending = false;
+      updateControlUI();
+
+      if (status === 0x01) {
+        const valStr = dv.byteLength >= 5 ? ` (Wert: ${dv.getInt16(3, true)})` : "";
+        addLog(`Nullpunkt-Kalibrierung erfolgreich${valStr}.`);
+      } else {
+        addLog(`Nullpunkt-Kalibrierung fehlgeschlagen (Status: 0x${status.toString(16)}).`);
+      }
+    }
+
+    async function subscribeControlPoint(server) {
+      try {
+        const cps = await server.getPrimaryService(CYCLING_POWER_SERVICE_UUID);
+        controlPointChar = await cps.getCharacteristic(CYCLING_POWER_CP_CHAR_UUID);
+        controlPointChar.addEventListener("characteristicvaluechanged", handleControlPointIndication);
+        await controlPointChar.startNotifications();
+      } catch (_) {
+        controlPointChar = null;
+      }
+    }
+
     async function connectToDevice(targetDevice) {
       clearReconnectTimer();
       setConnectionStatus("connecting", "Verbinde...");
@@ -962,6 +1012,7 @@
       resetMcuClockSync();
       await activeChar.startNotifications();
 
+      await subscribeControlPoint(server);
       await subscribeBattery(server);
 
       isConnected = true;
@@ -1004,7 +1055,10 @@
     function onDisconnected() {
       isConnected = false;
       activeChar = null;
+      controlPointChar = null;
       batteryChar = null;
+      clearZeroCalTimer();
+      zeroCalPending = false;
       resetCadence();
       resetMcuClockSync();
       recentTimestamps = [];
@@ -1043,7 +1097,7 @@
             { services: [CYCLING_POWER_SERVICE_UUID] },
             { namePrefix: "BikePowermeter" },
           ],
-          optionalServices: [DEBUG_SERVICE_UUID, BATTERY_SERVICE_UUID],
+          optionalServices: [CYCLING_POWER_SERVICE_UUID, DEBUG_SERVICE_UUID, BATTERY_SERVICE_UUID],
         });
         device.addEventListener("gattserverdisconnected", onDisconnected);
         await connectToDevice(device);
@@ -1134,6 +1188,37 @@
       updateControlUI();
       renderChart(true);
       addLog("Log geleert.");
+    });
+
+    zeroBtn.addEventListener("click", async () => {
+      if (!isConnected || !controlPointChar || zeroCalPending) return;
+      zeroCalPending = true;
+      updateControlUI();
+      addLog("Nullpunkt-Kalibrierung gestartet (Kurbel auf 6 Uhr ruhig halten)...");
+
+      clearZeroCalTimer();
+      zeroCalTimer = setTimeout(() => {
+        zeroCalTimer = null;
+        if (zeroCalPending) {
+          zeroCalPending = false;
+          updateControlUI();
+          addLog("Nullpunkt-Kalibrierung: keine Antwort (Timeout).");
+        }
+      }, 7000);
+
+      try {
+        const cmd = new Uint8Array([0x0c]);
+        if (typeof controlPointChar.writeValueWithResponse === "function") {
+          await controlPointChar.writeValueWithResponse(cmd);
+        } else {
+          await controlPointChar.writeValue(cmd);
+        }
+      } catch (err) {
+        clearZeroCalTimer();
+        zeroCalPending = false;
+        updateControlUI();
+        addLog(`Nullpunkt-Kalibrierung Fehler: ${err.message}`);
+      }
     });
 
     wakeLockCb.addEventListener("change", () => {
