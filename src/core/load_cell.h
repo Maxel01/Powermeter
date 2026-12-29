@@ -26,6 +26,8 @@ public:
     long getLastRaw() const { return _lastRaw; }
     void resetForceFilter();
 
+    static constexpr float MAX_SINGLE_STEP_N = 450.0f;
+
     // Interrupt service callback
     void onDataReady();
 
@@ -38,6 +40,7 @@ private:
     bool _initialized;
     bool _connected;
     bool _forceInitialized;
+    bool _spikePending;
     bool _interruptAttached;
     float _scale;
     long _offset;

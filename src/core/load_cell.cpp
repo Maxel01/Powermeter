@@ -23,6 +23,7 @@ LoadCell::LoadCell(uint8_t pinDt, uint8_t pinSck, uint8_t isrIndex)
       _initialized(false),
       _connected(false),
       _forceInitialized(false),
+      _spikePending(false),
       _interruptAttached(false),
       _scale(-0.001024f),
       _offset(-390694),
@@ -73,6 +74,7 @@ void LoadCell::enable() {
     _tPrev = millis();
     _tNext = millis();
     _forceInitialized = false;
+    _spikePending = false;
     _samplePending = false;
 }
 
@@ -99,6 +101,7 @@ bool LoadCell::update(uint32_t now) {
         }
         _fPrev = 0.0f;
         _fNext = 0.0f;
+        _spikePending = false;
     }
 
     if (!_hx.is_ready()) {
@@ -134,6 +137,23 @@ bool LoadCell::update(uint32_t now) {
         DEBUG_PRINT("] Rejected out-of-range force [N]: ");
         DEBUG_PRINTLN(force, 1);
         return false;
+    }
+
+    // Reject isolated single-sample HX711 read glitches while allowing real sustained steps.
+    if (_forceInitialized && (sampleTime - _tNext) < 100 && fabsf(force - _fNext) > MAX_SINGLE_STEP_N) {
+        if (!_spikePending) {
+            _spikePending = true;
+            DEBUG_PRINT("[LoadCell ");
+            DEBUG_PRINT(_isrIndex);
+            DEBUG_PRINT("] Rejected single-sample spike [N]: ");
+            DEBUG_PRINT(_fNext, 1);
+            DEBUG_PRINT(" -> ");
+            DEBUG_PRINTLN(force, 1);
+            return false;
+        }
+        _spikePending = false;
+    } else {
+        _spikePending = false;
     }
 
     _lastRaw = raw;
@@ -187,4 +207,5 @@ void LoadCell::resetForceFilter() {
     _fPrev = 0.0f;
     _fNext = 0.0f;
     _forceInitialized = false;
+    _spikePending = false;
 }
