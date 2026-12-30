@@ -1,4 +1,5 @@
 #include "load_cell.h"
+#include "../hal/power_manager.h"
 #include "../debug/debug_serial.h"
 #include <math.h>
 
@@ -49,6 +50,7 @@ void LoadCell::begin() {
 
 void LoadCell::enable() {
     begin();
+    pinMode(_pinDt, INPUT_PULLUP);
     _hx.power_up();
 
     if (_hx.wait_ready_timeout(100)) {
@@ -79,10 +81,15 @@ void LoadCell::enable() {
 }
 
 void LoadCell::disable() {
-    begin();
     _connected = false;
-    // Do not detachInterrupt(): Seeeduino mbed crashes with double-free
-    _hx.power_down();
+    _samplePending = false;
+    // Do not call begin() here: HX711::begin() briefly pulls the shared SCK pin LOW,
+    // which would wake the other load cell back up.
+    pinMode(_pinSck, OUTPUT);
+    digitalWrite(_pinSck, HIGH);
+    delayMicroseconds(70);
+    // Disconnect DT input buffer and pull-up to eliminate leakage during SYSTEMOFF
+    disconnectGpioPin(_pinDt);
 }
 
 void LoadCell::onDataReady() {
