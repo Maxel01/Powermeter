@@ -2,6 +2,7 @@
 #include "load_cell.h"
 #include "power_calculator.h"
 #include "../ble/ble_communication.h"
+#include "../hal/power_manager.h"
 #include "../debug/debug_serial.h"
 #include <limits.h>
 #include <math.h>
@@ -119,6 +120,7 @@ void ZeroCalibrator::applyOffsets() {
 
         long newOffset = (long)(c.sum / c.count);
         _cells[i]->setOffset(newOffset);
+        saveRetainedZeroOffset((uint8_t)i, newOffset);
         _cells[i]->resetForceFilter();
         offsetSum += newOffset;
         offsetCount++;
