@@ -1,22 +1,10 @@
 #include "state_management.h"
 #include "../hal/board_config.h"
+#include "../hal/power_manager.h"
 #include "../debug/debug_serial.h"
 #include "../ui/status_led.h"
 
-#include <rtos.h>
-
-static constexpr uint32_t WAKE_EVENT_FLAG = (1UL << 0);
-static rtos::EventFlags* wakeEvents = nullptr;
-
-static void ensureWakeEventsInitialized() {
-    if (!wakeEvents) {
-        static rtos::EventFlags instance;
-        wakeEvents = &instance;
-    }
-}
-
 PMState state = PMState::NotSet;
-volatile bool wakeRequested = false;
 unsigned long bleStartTime = 0;
 
 unsigned long lastBleMs = 0;
@@ -24,7 +12,7 @@ unsigned long lastBleMs = 0;
 const char* toString(PMState s) {
     switch (s) {
         case PMState::NotSet:       return "NotSet";
-        case PMState::Idle:         return "Idle";
+        case PMState::Sleep:        return "Sleep";
         case PMState::Advertising:  return "Advertising";
         case PMState::Measuring:    return "Measuring";
         default:                    return "Unknown";
@@ -47,7 +35,7 @@ void loopState() {
             enterMeasuring();
         }
         if(bleStartTime > 0 && now - bleStartTime > 30000) { // timeout after 30s
-            enterIdle();
+            enterSleep();
         }
     } else if(state == PMState::Measuring) {
 #if DEBUG_VIA_SERIAL
@@ -89,34 +77,8 @@ void loopState() {
             loopCounter = 0;
 #endif
         }
-    } else if(state == PMState::Idle) {
-        if(!wakeRequested) {
-            ensureWakeEventsInitialized();
-            // Block indefinitely until the motion ISR sets WAKE_EVENT_FLAG.
-            // Allows Mbed OS idle thread to enter tickless System-ON sleep
-            // and resume right here without resetting the MCU.
-            wakeEvents->wait_any(WAKE_EVENT_FLAG, osWaitForever, true);
-        }
-
-        if(wakeRequested) {
-            wakeRequested = false;
-            if(wakeEvents) {
-                wakeEvents->clear(WAKE_EVENT_FLAG);
-            }
-            DEBUG_PRINTLN("Motion detected - waking up!");
-            enterAdvertising();
-        }
     } else {
         delay(10);
-    }
-}
-
-static void onMotionDetected() {
-    if (state == PMState::Idle) {
-        wakeRequested = true;
-        if (wakeEvents) {
-            wakeEvents->set(WAKE_EVENT_FLAG);
-        }
     }
 }
 
@@ -128,17 +90,19 @@ void changeState(PMState newState) {
     notifyStatusLedStateChange(newState);
 }
 
-void enterIdle() {
+void enterSleep() {
     disableBLEAdvertising();
     disablePowerMeasurement();
 
-    ensureWakeEventsInitialized();
-    imu.enableWakeOnMotion(onMotionDetected);
-    changeState(PMState::Idle);
+    imu.enableWakeOnMotion();
+    if (!waitForWakePinIdle(imu)) {
+        DEBUG_PRINTLN("Motion active during sleep entry - resuming Advertising!");
+        enterAdvertising();
+        return;
+    }
 
-    // Clear any spurious interrupt triggered during reconfiguration or the sleep delay
-    wakeRequested = false;
-    wakeEvents->clear(WAKE_EVENT_FLAG);
+    changeState(PMState::Sleep);
+    enterSystemOff();
 }
 
 void enterAdvertising() {
