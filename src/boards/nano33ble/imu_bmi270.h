@@ -18,8 +18,9 @@ public:
     int readGyroscope(float& x, float& y, float& z) override;
     void enableMeasurement() override;
     void disableMeasurement() override;
-    void enableWakeOnMotion(void (*onMotionCallback)()) override;
+    void enableWakeOnMotion() override;
     void disableWakeOnMotion() override;
+    void clearWakeInterrupt() override;
 
 protected:
     int8_t configure_sensor(struct bmi2_dev* dev) override;
@@ -32,7 +33,6 @@ private:
 
     BmiMode currentMode;
     struct bmi2_dev* bmiDev;
-    void (*motionCallback)();
 };
 
 #endif

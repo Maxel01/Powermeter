@@ -18,14 +18,12 @@ public:
     int readGyroscope(float& x, float& y, float& z) override;
     void enableMeasurement() override;
     void disableMeasurement() override;
-    void enableWakeOnMotion(void (*onMotionCallback)()) override;
+    void enableWakeOnMotion() override;
     void disableWakeOnMotion() override;
+    void clearWakeInterrupt() override;
 
 private:
     LSM6DS3 lsm;
-    void (*motionCallback)();
-    int interruptPin;
-    bool interruptAttached;
 };
 
 #endif
