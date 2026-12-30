@@ -31,7 +31,9 @@ const char* toString(PMState s) {
     }
 }
 
-volatile uint32_t loopCounter = 0;
+#if DEBUG_VIA_SERIAL
+uint32_t loopCounter = 0;
+#endif
 
 void loopState() {
     uint32_t now = millis();
@@ -48,8 +50,13 @@ void loopState() {
             enterIdle();
         }
     } else if(state == PMState::Measuring) {
-        if(loopPowerMeasurement(now))
+#if DEBUG_VIA_SERIAL
+        if (loopPowerMeasurement(now)) {
             ++loopCounter;
+        }
+#else
+        loopPowerMeasurement(now);
+#endif
 
         if (now - lastBleMs >= BLE_INTERVAL_MS) {
             BLEDevice central = BLE.central();
@@ -72,6 +79,7 @@ void loopState() {
                 updateBatteryLevel(getBatteryLevel());
             }
 
+#if DEBUG_VIA_SERIAL
             DEBUG_PRINT("[BLE] CPS sent | Loop: ");
             DEBUG_PRINT(loopCounter * (1000UL / BLE_INTERVAL_MS));
             DEBUG_PRINT(" Hz | Power: ");
@@ -79,6 +87,7 @@ void loopState() {
             DEBUG_PRINT(" W | Rev: ");
             DEBUG_PRINTLN(crankRevolutions);
             loopCounter = 0;
+#endif
         }
     } else if(state == PMState::Idle) {
         if(!wakeRequested) {

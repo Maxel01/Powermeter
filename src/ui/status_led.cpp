@@ -3,10 +3,6 @@
 
 static unsigned long stateEnteredMs = 0;
 
-void initStatusLed() {
-    setBoardLed(BoardLedColor::Off);
-}
-
 void notifyStatusLedStateChange(PMState newState) {
     stateEnteredMs = millis();
     if (newState == PMState::Idle) {

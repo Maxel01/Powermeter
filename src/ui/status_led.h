@@ -2,9 +2,6 @@
 #include <Arduino.h>
 #include "../core/state_management.h"
 
-// Initialize status LED hardware
-void initStatusLed();
-
 // Non-blocking update called during main state loop
 void updateStatusLed(PMState state, bool sensorError, uint32_t now);
 
