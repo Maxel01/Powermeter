@@ -2,6 +2,11 @@
 
 #if defined(BOARD_XIAO_BLE_SENSE)
 #include "imu_lsm6ds3.h"
+#include "../../hal/power_manager.h"
+
+#include <pinDefinitions.h>
+#include "nrf_gpio.h"
+#include "nrf_power.h"
 
 static ImuLsm6ds3 xiaoImu(0x6A);
 IImuSensor& imu = xiaoImu;
@@ -61,6 +66,21 @@ uint8_t getBatteryLevel() {
 #else
     return 100;
 #endif
+}
+
+uint32_t getBoardWakePin() {
+    return static_cast<uint32_t>(digitalPinToPinName(PIN_LSM6DS3TR_C_INT1));
+}
+
+void prepareBoardForSystemOff() {
+    // Optional: send QSPI flash Deep Power-Down (0xB9, ~15-25 uA savings) here if
+    // real current measurements confirm the board is already in the low-uA baseline.
+#if defined(PIN_VBAT_ENABLE)
+    disconnectGpioPin(PIN_VBAT_ENABLE);
+#endif
+    if (!nrf_power_usbregstatus_vbusdet_get()) {
+        nrf_gpio_cfg_default(static_cast<uint32_t>(P0_13));
+    }
 }
 
 #endif
