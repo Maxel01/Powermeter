@@ -10,6 +10,7 @@
 #include <Arduino.h>
 
 #include "src/hal/board_config.h"
+#include "src/hal/power_manager.h"
 #include "src/debug/debug_serial.h"
 #include "src/ble/ble_communication.h"
 #include "src/core/power_measurement.h"
@@ -26,13 +27,22 @@
 #endif
 
 void setup() {
+    initPowerManagerEarly();
+
     DEBUG_SERIAL_BEGIN(115200);
-    DEBUG_PRINTLN("Powermeter starting...");
+    DEBUG_PRINT("Powermeter starting... RESETREAS=0x");
+    DEBUG_PRINTLN(getBootResetReason(), HEX);
 
     initBoard();
     imu.begin();
 
-    enterIdle();
+    if (didWakeFromSystemOff()) {
+        DEBUG_PRINTLN("Wake from SYSTEMOFF detected -> Advertising");
+        enterAdvertising();
+    } else {
+        DEBUG_PRINTLN("Cold boot / pin reset -> Sleep (SYSTEMOFF)");
+        enterSleep();
+    }
 }
 
 void loop() {

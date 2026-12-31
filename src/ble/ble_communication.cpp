@@ -142,7 +142,10 @@ void updateBatteryLevel(uint8_t batteryLevel) {
 }
 
 void disableBLEAdvertising() {
-    BLE.stopAdvertise();
+    if (!bleInitialized) {
+        return;
+    }
     BLE.disconnect();
+    BLE.stopAdvertise();
     DEBUG_PRINTLN("BLE advertising stopped.");
 }

@@ -4,10 +4,7 @@
 #if defined(BOARD_XIAO_BLE_SENSE)
 
 ImuLsm6ds3::ImuLsm6ds3(uint8_t address)
-    : lsm(I2C_MODE, address),
-      motionCallback(nullptr),
-      interruptPin(PIN_LSM6DS3TR_C_INT1),
-      interruptAttached(false) {
+    : lsm(I2C_MODE, address) {
 
     // Must match full-scale ranges written in enableMeasurement(), since
     // lsm.readFloatAccel*/readFloatGyro* scale raw values using these fields.
@@ -81,47 +78,34 @@ void ImuLsm6ds3::disableMeasurement() {
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_POWER_DOWN);
 }
 
-void ImuLsm6ds3::enableWakeOnMotion(void (*onMotionCallback)()) {
-    this->motionCallback = onMotionCallback;
+void ImuLsm6ds3::clearWakeInterrupt() {
+    uint8_t wakeSrc = 0;
+    lsm.readRegister(&wakeSrc, LSM6DS3_ACC_GYRO_WAKE_UP_SRC);
+}
 
-    // 1. Power down Gyroscope
+void ImuLsm6ds3::enableWakeOnMotion() {
+    // Disable INT1 wake routing while reconfiguring and settling the slope filter
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_DISABLED);
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL2_G, LSM6DS3_ACC_GYRO_ODR_G_POWER_DOWN);
 
-    // 2. Enable Accelerometer Low-Power mode (XL_HM_MODE = 1 in CTRL6_C)
+    // Accelerometer in Low-Power 26 Hz Mode, ±4g (~40 uA)
     uint8_t ctrl6 = 0;
     lsm.readRegister(&ctrl6, LSM6DS3_ACC_GYRO_CTRL6_C);
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL6_C, ctrl6 | LSM6DS3_ACC_GYRO_LP_XL_ENABLED);
-
-    // 3. Accelerometer in Low-Power 26 Hz Mode, ±4g (~40 uA)
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_26Hz | LSM6DS3_ACC_GYRO_FS_XL_4g);
 
-    // 4. Enable basic interrupts & slope filter (0x90 = INTERRUPTS_ENABLE | SLOPE_FDS)
+    // Enable slope filter (INTERRUPTS_ENABLE | SLOPE_FDS), ~250 mg threshold, 1 ODR duration
     lsm.writeRegister(LSM6DS3_ACC_GYRO_TAP_CFG1, 0x90);
-
-    // 5. Set Wake-up threshold (1 LSB ~ 62.5 mg; 0x04 ~ 250 mg) and 1 ODR duration (WAKE_DUR = 01 -> 0x20)
     lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_THS, 0x04);
     lsm.writeRegister(LSM6DS3_ACC_GYRO_WAKE_UP_DUR, 1U << LSM6DS3_ACC_GYRO_WAKE_DUR_POSITION);
 
-    // 6. Route wake-up interrupt to INT1
+    // Wait > 2 ODR cycles at 26 Hz so slope filter settles on 1g gravity before routing INT1
+    delay(90);
+    clearWakeInterrupt();
     lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_ENABLED);
-
-    // 7. Attach hardware pin interrupt once.
-    // Note: In Seeeduino mbed core 2.9.3, detachInterrupt() has a known bug where it deletes
-    // the InterruptIn object without clearing the pointer to nullptr, causing a fatal double-free
-    // crash when attachInterrupt() is called again. By attaching once and enabling/disabling
-    // interrupts at the IMU register level (MD1_CFG), detachInterrupt() is avoided completely.
-    if (onMotionCallback && interruptPin >= 0 && !interruptAttached) {
-        attachInterrupt(digitalPinToInterrupt(interruptPin), onMotionCallback, RISING);
-        interruptAttached = true;
-    }
 }
 
 void ImuLsm6ds3::disableWakeOnMotion() {
-    this->motionCallback = nullptr;
-
-    // Disable wake-up routing to INT1 and power down accelerometer.
-    // Note: We do NOT call detachInterrupt() here to prevent the mbed core double-free bug.
-    // Disabling INT1_WU on the LSM6DS3 prevents INT1 from being asserted.
     lsm.writeRegister(LSM6DS3_ACC_GYRO_MD1_CFG, LSM6DS3_ACC_GYRO_INT1_WU_DISABLED);
     lsm.writeRegister(LSM6DS3_ACC_GYRO_TAP_CFG1, 0x00);
     lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL1_XL, LSM6DS3_ACC_GYRO_ODR_XL_POWER_DOWN);

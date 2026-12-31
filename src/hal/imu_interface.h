@@ -20,6 +20,7 @@ public:
     virtual void disableMeasurement() = 0;
 
     // Wake on motion interrupt configuration
-    virtual void enableWakeOnMotion(void (*onMotionCallback)()) = 0;
+    virtual void enableWakeOnMotion() = 0;
     virtual void disableWakeOnMotion() = 0;
+    virtual void clearWakeInterrupt() {}
 };

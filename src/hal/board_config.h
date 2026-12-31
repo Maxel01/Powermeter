@@ -33,3 +33,7 @@ enum class BoardLedColor {
 };
 
 void setBoardLed(BoardLedColor color);
+
+// Board-specific low-power hooks (implemented by the active board driver)
+uint32_t getBoardWakePin();
+void prepareBoardForSystemOff();

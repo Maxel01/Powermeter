@@ -5,7 +5,7 @@ static unsigned long stateEnteredMs = 0;
 
 void notifyStatusLedStateChange(PMState newState) {
     stateEnteredMs = millis();
-    if (newState == PMState::Idle) {
+    if (newState == PMState::Sleep) {
         setBoardLed(BoardLedColor::Red);
         delay(200);
         setBoardLed(BoardLedColor::Off);
@@ -40,7 +40,7 @@ void updateStatusLed(PMState state, bool sensorError, uint32_t now) {
             break;
         }
 
-        case PMState::Idle:
+        case PMState::Sleep:
         default:
             setBoardLed(BoardLedColor::Off);
             break;

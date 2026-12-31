@@ -4,7 +4,9 @@
 #include "power_calculator.h"
 #include "zero_calibration.h"
 #include "../ble/ble_communication.h"
+#include "../hal/power_manager.h"
 #include "../debug/debug_ble.h"
+#include "../debug/debug_serial.h"
 
 // Physical & timing constants
 const float CRANK_LENGTH_M            = 0.175f; // 175 mm
@@ -48,6 +50,18 @@ static void checkSensorConnectivity() {
 }
 
 void enablePowerMeasurement() {
+    long retainedOffset = 0;
+    if (getRetainedZeroOffset(0, retainedOffset)) {
+        leftLoadCell.setOffset(retainedOffset);
+        DEBUG_PRINT("[ZeroCal] Restored retained Left offset: ");
+        DEBUG_PRINTLN(retainedOffset);
+    }
+    if (getRetainedZeroOffset(1, retainedOffset)) {
+        rightLoadCell.setOffset(retainedOffset);
+        DEBUG_PRINT("[ZeroCal] Restored retained Right offset: ");
+        DEBUG_PRINTLN(retainedOffset);
+    }
+
     leftLoadCell.enable();
     rightLoadCell.enable();
 

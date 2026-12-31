@@ -9,8 +9,7 @@
 ImuBmi270::ImuBmi270(TwoWire& wire)
     : BoschSensorClass(wire),
       currentMode(MODE_MEASUREMENT),
-      bmiDev(nullptr),
-      motionCallback(nullptr) {
+      bmiDev(nullptr) {
 }
 
 bool ImuBmi270::begin() {
@@ -94,6 +93,9 @@ int8_t ImuBmi270::configure_sensor(struct bmi2_dev* dev) {
         rslt = bmi270_sensor_enable(sens_list, 2, dev);
         if (rslt != BMI2_OK) return rslt;
 
+        // Wait ~2.5 samples at 50 Hz so accel/any-motion settles before mapping INT1
+        delay(50);
+
         rslt = bmi270_map_feat_int(feat_cfg, 1, dev);
         if (rslt != BMI2_OK) return rslt;
 
@@ -158,20 +160,21 @@ void ImuBmi270::disableMeasurement() {
     }
 }
 
-void ImuBmi270::enableWakeOnMotion(void (*onMotionCallback)()) {
-    this->motionCallback = onMotionCallback;
-    currentMode = MODE_WAKE_MOTION;
-    if (onMotionCallback) {
-        BoschSensorClass::onInterrupt(onMotionCallback);
+void ImuBmi270::clearWakeInterrupt() {
+    uint16_t int_status = 0;
+    if (bmiDev) {
+        bmi2_get_int_status(&int_status, bmiDev);
     }
+}
+
+void ImuBmi270::enableWakeOnMotion() {
+    currentMode = MODE_WAKE_MOTION;
     if (bmiDev) {
         configure_sensor(bmiDev);
     }
 }
 
 void ImuBmi270::disableWakeOnMotion() {
-    this->motionCallback = nullptr;
-    BoschSensorClass::onInterrupt(nullptr);
     if (bmiDev) {
         uint8_t sens_list[2] = { BMI2_ACCEL, BMI2_ANY_MOTION };
         bmi270_sensor_disable(sens_list, 2, bmiDev);

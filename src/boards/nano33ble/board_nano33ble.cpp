@@ -32,4 +32,15 @@ uint8_t getBatteryLevel() {
     return 100;
 }
 
+uint32_t getBoardWakePin() {
+    return static_cast<uint32_t>(P0_11);
+}
+
+void prepareBoardForSystemOff() {
+#if defined(LED_PWR)
+    pinMode(LED_PWR, OUTPUT);
+    digitalWrite(LED_PWR, LOW);
+#endif
+}
+
 #endif

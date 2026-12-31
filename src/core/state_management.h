@@ -4,7 +4,7 @@
 
 enum class PMState {
     NotSet,
-    Idle,
+    Sleep,
     Advertising,
     Measuring
 };
@@ -12,9 +12,8 @@ enum class PMState {
 const char* toString(PMState s);
 
 extern PMState state;
-extern volatile bool wakeRequested;
 
 void loopState();
-void enterIdle();
+void enterSleep();
 void enterAdvertising();
 void enterMeasuring();
