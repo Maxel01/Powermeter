@@ -23,16 +23,8 @@ bool ImuBmi270::begin() {
     return (retVal == 1);
 }
 
-int ImuBmi270::accelerationAvailable() {
-    return BoschSensorClass::accelerationAvailable();
-}
-
 int ImuBmi270::readAcceleration(float& x, float& y, float& z) {
     return BoschSensorClass::readAcceleration(x, y, z);
-}
-
-int ImuBmi270::gyroscopeAvailable() {
-    return BoschSensorClass::gyroscopeAvailable();
 }
 
 int ImuBmi270::readGyroscope(float& x, float& y, float& z) {

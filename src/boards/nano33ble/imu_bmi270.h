@@ -12,9 +12,7 @@ public:
 
     // IImuSensor implementation
     bool begin() override;
-    int accelerationAvailable() override;
     int readAcceleration(float& x, float& y, float& z) override;
-    int gyroscopeAvailable() override;
     int readGyroscope(float& x, float& y, float& z) override;
     void enableMeasurement() override;
     void disableMeasurement() override;

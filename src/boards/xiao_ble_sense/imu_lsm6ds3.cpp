@@ -22,29 +22,11 @@ bool ImuLsm6ds3::begin() {
     return true;
 }
 
-int ImuLsm6ds3::accelerationAvailable() {
-    uint8_t status = 0;
-    if (lsm.readRegister(&status, LSM6DS3_ACC_GYRO_STATUS_REG) == 0) {
-        // Bit 0: XLDA (accelerometer new data available)
-        return (status & 0x01) ? 1 : 0;
-    }
-    return 0;
-}
-
 int ImuLsm6ds3::readAcceleration(float& x, float& y, float& z) {
     x = lsm.readFloatAccelX();
     y = lsm.readFloatAccelY();
     z = lsm.readFloatAccelZ();
     return 1;
-}
-
-int ImuLsm6ds3::gyroscopeAvailable() {
-    uint8_t status = 0;
-    if (lsm.readRegister(&status, LSM6DS3_ACC_GYRO_STATUS_REG) == 0) {
-        // Bit 1: GDA (gyroscope new data available)
-        return (status & 0x02) ? 1 : 0;
-    }
-    return 0;
 }
 
 int ImuLsm6ds3::readGyroscope(float& x, float& y, float& z) {
