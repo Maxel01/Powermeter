@@ -1,4 +1,5 @@
 #include "ble_communication.h"
+#include "config_ble.h"
 #include "../debug/debug_ble.h"
 #include "../debug/debug_serial.h"
 
@@ -52,6 +53,7 @@ void enableBLEAdvertising() {
         sensorLocationCharacteristic.writeValue((uint8_t)SensorLocation::LeftCrank);
         batteryLevelCharacteristic.writeValue((uint8_t)100);
 
+        enableConfigBLEAdvertising();
         enableDebugBLEAdvertising();
 
         bleInitialized = true;
