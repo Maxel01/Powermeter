@@ -81,8 +81,9 @@ void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRe
     uint16_t flags = BleCpsMeasurementFlags::CrankRevolutionDataPresent;
 
     if (hasBalance) {
-        flags |= BleCpsMeasurementFlags::PedalPowerBalancePresent;
-        // Bit 1 = 0: Pedal Power Balance Reference: 0 = Left pedal
+        flags |= BleCpsMeasurementFlags::PedalPowerBalancePresent |
+                 BleCpsMeasurementFlags::PedalPowerBalanceReference;
+        // Bit 1 = 1: Pedal Power Balance Reference: 1 = Left pedal (0 = Unknown)
         uint8_t buf[9];
         memcpy(&buf[0], &flags, 2);
         memcpy(&buf[2], &power, 2);

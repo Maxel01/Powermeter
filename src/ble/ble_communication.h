@@ -38,7 +38,7 @@ namespace BleCpsControlResponse {
 // Cycling Power Measurement (0x2A63) 16-bit bitmask flags
 namespace BleCpsMeasurementFlags {
     const uint16_t PedalPowerBalancePresent   = (1U << 0);
-    const uint16_t PedalPowerBalanceReference = (1U << 1); // 0 = Left pedal
+    const uint16_t PedalPowerBalanceReference = (1U << 1); // 0 = Unknown, 1 = Left pedal
     const uint16_t CrankRevolutionDataPresent = (1U << 5);
 }
 
