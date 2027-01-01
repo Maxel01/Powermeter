@@ -1,6 +1,5 @@
 #include "config_ble.h"
 #include "../calibration/calibration.h"
-#include "../core/power_measurement.h"
 #include "../debug/debug_serial.h"
 
 #include <ArduinoBLE.h>
@@ -15,7 +14,7 @@ constexpr char UUID_SCALE_CAL_CHAR[]     = "6E400013-b0ec-4884-8fea-f66f43393e3f
 
 constexpr uint8_t CONFIG_PROTO_VERSION    = 1;
 constexpr size_t  CONFIG_PACKET_SIZE      = 16;
-constexpr size_t  STATUS_PACKET_SIZE      = 20;
+constexpr size_t  STATUS_PACKET_SIZE      = 4;
 constexpr size_t  SCALE_CAL_CMD_SIZE      = 8;
 constexpr size_t  SCALE_CAL_STATUS_SIZE   = 12;
 constexpr uint8_t SCALE_CAL_OPCODE_START  = 0x01;
@@ -28,6 +27,9 @@ BLECharacteristic configStatusCharacteristic(UUID_CONFIG_STATUS_CHAR, BLERead | 
 BLECharacteristic scaleCalCharacteristic(UUID_SCALE_CAL_CHAR, BLERead | BLEWrite | BLENotify, SCALE_CAL_STATUS_SIZE);
 
 bool s_configBleInitialized = false;
+bool s_statusSynced         = false;
+uint8_t s_lastStatusFlags   = 0;
+uint8_t s_lastLedCode       = 0;
 
 } // namespace
 
@@ -43,7 +45,7 @@ void enableConfigBLEAdvertising() {
 
     s_configBleInitialized = true;
     syncConfigBleCharacteristic();
-    updateConfigStatusBle();
+    updateConfigStatusBle(true);
     updateScaleCalBle(true);
 }
 
@@ -100,7 +102,7 @@ void pollConfigBle() {
 
         // Always restore canonical persisted state so client readback reflects reality
         syncConfigBleCharacteristic();
-        updateConfigStatusBle();
+        updateConfigStatusBle(true);
     }
 
     if (scaleCalCharacteristic.written()) {
@@ -125,26 +127,25 @@ void pollConfigBle() {
     }
 }
 
-void updateConfigStatusBle() {
+void updateConfigStatusBle(bool force) {
     if (!s_configBleInitialized) {
         return;
     }
 
-    const int32_t rawLeft     = static_cast<int32_t>(leftLoadCell.getLastRaw());
-    const int32_t rawRight    = static_cast<int32_t>(rightLoadCell.getLastRaw());
-    const int32_t offsetLeft  = leftLoadCell.hasValidOffset()  ? static_cast<int32_t>(leftLoadCell.getOffset())  : 0;
-    const int32_t offsetRight = rightLoadCell.hasValidOffset() ? static_cast<int32_t>(rightLoadCell.getOffset()) : 0;
     const uint8_t statusFlags = getCalibrationStatusFlags();
     const uint8_t ledCode     = static_cast<uint8_t>(getLedStatusCode());
+    if (!force && s_statusSynced && statusFlags == s_lastStatusFlags && ledCode == s_lastLedCode) {
+        return;
+    }
 
     uint8_t buf[STATUS_PACKET_SIZE] = {0};
-    memcpy(&buf[0],  &rawLeft,     4);
-    memcpy(&buf[4],  &rawRight,    4);
-    memcpy(&buf[8],  &offsetLeft,  4);
-    memcpy(&buf[12], &offsetRight, 4);
-    buf[16] = statusFlags;
-    buf[17] = ledCode;
+    buf[0] = statusFlags;
+    buf[1] = ledCode;
     configStatusCharacteristic.writeValue(buf, sizeof(buf));
+
+    s_statusSynced    = true;
+    s_lastStatusFlags = statusFlags;
+    s_lastLedCode     = ledCode;
 }
 
 void updateScaleCalBle(bool force) {

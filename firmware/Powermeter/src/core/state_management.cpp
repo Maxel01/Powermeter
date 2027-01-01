@@ -150,7 +150,7 @@ void enterMeasuring() {
     imu.disableWakeOnMotion();
     enablePowerMeasurement();
     syncConfigBleCharacteristic();
-    updateConfigStatusBle();
+    updateConfigStatusBle(true);
     updateScaleCalBle(true);
     lastBleMs = millis();
     changeState(PMState::Measuring);
