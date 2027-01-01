@@ -25,3 +25,8 @@
 #ifndef PIN_HX711_R_SCK
 #define PIN_HX711_R_SCK 5
 #endif
+
+// Dedicated 4 KB internal flash page at top of 1 MB nRF52840 flash (BOSSA bootloader is at 0x00000..0x10000)
+#ifndef BOARD_CAL_FLASH_ADDR
+#define BOARD_CAL_FLASH_ADDR 0x000FF000UL
+#endif

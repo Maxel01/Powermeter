@@ -1,4 +1,5 @@
 #include "state_management.h"
+#include "../calibration/calibration.h"
 #include "../hal/board_config.h"
 #include "../hal/power_manager.h"
 #include "../debug/debug_serial.h"
@@ -26,7 +27,7 @@ uint32_t sleepSumMs = 0;
 
 void loopState() {
     uint32_t now = millis();
-    updateStatusLed(state, hx711Connected ? LedStatusCode::Ok : LedStatusCode::NoSensor, now);
+    updateStatusLed(state, getLedStatusCode(), now);
 
     if(state == PMState::Advertising) {
         BLEDevice central = BLE.central();

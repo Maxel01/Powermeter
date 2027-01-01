@@ -25,3 +25,8 @@
 #ifndef PIN_HX711_R_SCK
 #define PIN_HX711_R_SCK D5
 #endif
+
+// Dedicated 4 KB internal flash page strictly below UF2 bootloader (0xF4000..0x100000)
+#ifndef BOARD_CAL_FLASH_ADDR
+#define BOARD_CAL_FLASH_ADDR 0x000ED000UL
+#endif

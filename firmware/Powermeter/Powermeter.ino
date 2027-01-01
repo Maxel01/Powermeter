@@ -11,6 +11,7 @@
 
 #include "src/hal/board_config.h"
 #include "src/hal/power_manager.h"
+#include "src/calibration/calibration.h"
 #include "src/debug/debug_serial.h"
 #include "src/ble/ble_communication.h"
 #include "src/core/power_measurement.h"
@@ -28,6 +29,7 @@
 
 void setup() {
     initPowerManager();
+    initCalibration();
 
     DEBUG_SERIAL_BEGIN(115200);
     DEBUG_PRINTLN("Powermeter starting...");
