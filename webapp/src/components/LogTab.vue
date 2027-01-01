@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { LED_STATUS_LIST } from '../ble/protocol'
+import { useCalibrationBle } from '../composables/useCalibrationBle'
 import { useEventLog } from '../composables/useEventLog'
 import { usePowermeterBle } from '../composables/usePowermeterBle'
 import { useWakeLock } from '../composables/useWakeLock'
 
 const { autoReconnect } = usePowermeterBle()
 const { wakeLockEnabled, setWakeLockEnabled } = useWakeLock()
+const { showCalDiagnostics } = useCalibrationBle()
 const { eventLog, clearLog } = useEventLog()
 
 const wakeLockModel = computed({
@@ -34,6 +36,13 @@ const wakeLockModel = computed({
           <div class="text-xs text-slate-400">Uses Wake Lock API while connected</div>
         </div>
         <USwitch v-model="wakeLockModel" />
+      </div>
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-sm font-medium">Calibration Diagnostics</div>
+          <div class="text-xs text-slate-400">Show raw HX711 plot and stats during calibration (requires Debug BLE)</div>
+        </div>
+        <USwitch v-model="showCalDiagnostics" />
       </div>
     </UCard>
 

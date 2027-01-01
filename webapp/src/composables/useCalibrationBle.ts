@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   CAL_FLAG_L_CONNECTED,
   CAL_FLAG_R_CONNECTED,
@@ -36,11 +36,38 @@ import {
 } from '../ble/protocol'
 import { useEventLog } from './useEventLog'
 
+const CAL_DIAGNOSTICS_STORAGE_KEY = 'pm.showCalDiagnostics'
+
+function loadShowCalDiagnostics(): boolean {
+  try {
+    return window.localStorage.getItem(CAL_DIAGNOSTICS_STORAGE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 const zeroCalPending = ref(false)
 const hasControlPoint = ref(false)
 const hasConfigService = ref(false)
 const hasScaleCalChar = ref(false)
 const hasDebugRawChar = ref(false)
+const showCalDiagnostics = ref(loadShowCalDiagnostics())
+
+watch(showCalDiagnostics, (enabled) => {
+  try {
+    window.localStorage.setItem(CAL_DIAGNOSTICS_STORAGE_KEY, String(enabled))
+  } catch {
+    // ignore storage errors
+  }
+  if (enabled) {
+    if (debugRawChar && !debugRawSubscribed) {
+      void startDebugRawSubscription().catch(() => {})
+    }
+  } else {
+    stopCalDebugCapture()
+    void stopDebugRawSubscription()
+  }
+})
 
 const deviceConfig = ref<CalibrationConfigPacket | null>(null)
 const configStatus = ref<CalibrationStatusPacket | null>(null)
@@ -67,7 +94,6 @@ let configStatusChar: BluetoothRemoteGATTCharacteristic | null = null
 let scaleCalChar: BluetoothRemoteGATTCharacteristic | null = null
 let debugRawChar: BluetoothRemoteGATTCharacteristic | null = null
 let debugRawSubscribed = false
-let debugModeActive = false
 
 let zeroCalTimer: number | null = null
 let pendingReadConfigTimer: number | null = null
@@ -130,7 +156,7 @@ async function beginCalDebugCapture(
   side: CrankSide | 'both',
   scalePhase?: CalScalePhase
 ): Promise<void> {
-  if (!debugModeActive || !hasDebugRawChar.value || !debugRawChar) return
+  if (!showCalDiagnostics.value || !hasDebugRawChar.value || !debugRawChar) return
   if (calDebugZero.value?.active) calDebugZero.value.active = false
   if (calDebugScale.value?.active) calDebugScale.value.active = false
   calDebugStartS = null
@@ -141,10 +167,13 @@ async function beginCalDebugCapture(
     calDebugScale.value = next
   }
   calDebugVersion.value++
-  try {
-    await startDebugRawSubscription()
-  } catch {
-    // Do not block calibration if raw debug subscription fails
+  rawClockSync.reset()
+  if (!debugRawSubscribed) {
+    try {
+      await startDebugRawSubscription()
+    } catch {
+      // Do not block calibration if raw debug subscription fails
+    }
   }
 }
 
@@ -201,9 +230,6 @@ function stopCalDebugCapture(kind?: CalCaptureKind): void {
   if (changed) {
     calDebugVersion.value++
   }
-  if (!calDebugZero.value?.active && !calDebugScale.value?.active) {
-    void stopDebugRawSubscription()
-  }
 }
 
 function clearCalDebugCapture(kind?: CalCaptureKind): void {
@@ -217,13 +243,6 @@ function clearCalDebugCapture(kind?: CalCaptureKind): void {
     calDebugStartS = null
   }
   calDebugVersion.value++
-}
-
-function setDebugModeActive(active: boolean): void {
-  debugModeActive = active
-  if (!active) {
-    stopCalDebugCapture()
-  }
 }
 
 function handleControlPointIndication(event: Event): void {
@@ -424,10 +443,18 @@ async function probeDebugRawChar(debugService: BluetoothRemoteGATTService | null
   try {
     debugRawChar = await debugService.getCharacteristic(DEBUG_RAW_CHAR_UUID)
     hasDebugRawChar.value = true
-    try {
-      await debugRawChar.stopNotifications()
-    } catch {
-      // ignore if not currently subscribed
+    if (showCalDiagnostics.value) {
+      try {
+        await startDebugRawSubscription()
+      } catch {
+        // Do not fail connect if raw debug subscription fails
+      }
+    } else {
+      try {
+        await debugRawChar.stopNotifications()
+      } catch {
+        // ignore if not currently subscribed
+      }
     }
   } catch {
     debugRawChar = null
@@ -437,10 +464,8 @@ async function probeDebugRawChar(debugService: BluetoothRemoteGATTService | null
 
 async function attachCalibrationServices(
   server: BluetoothRemoteGATTServer,
-  debugService: BluetoothRemoteGATTService | null,
-  isDebugMode: boolean
+  debugService: BluetoothRemoteGATTService | null
 ): Promise<void> {
-  debugModeActive = isDebugMode
   await probeDebugRawChar(debugService)
   await subscribeControlPoint(server)
   await subscribeConfigService(server)
@@ -465,7 +490,6 @@ function detachCalibrationServices(): void {
   scaleCalChar = null
   debugRawChar = null
   debugRawSubscribed = false
-  debugModeActive = false
   hasControlPoint.value = false
   hasConfigService.value = false
   hasScaleCalChar.value = false
@@ -616,6 +640,7 @@ export function useCalibrationBle() {
     hasConfigService,
     hasScaleCalChar,
     hasDebugRawChar,
+    showCalDiagnostics,
     deviceConfig,
     configStatus,
     scaleCalStats,
@@ -635,7 +660,6 @@ export function useCalibrationBle() {
     startNativeScaleCalibration,
     cancelNativeScaleCalibration,
     clearCalDebugCapture,
-    setDebugModeActive,
     attachCalibrationServices,
     detachCalibrationServices
   }

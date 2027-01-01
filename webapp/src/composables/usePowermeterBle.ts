@@ -37,8 +37,7 @@ const latestDebug = ref<DebugPacket | null>(null)
 const latestCycling = ref<CyclingPacket | null>(null)
 const crankRpm = ref(0)
 
-const { configStatus, attachCalibrationServices, detachCalibrationServices, setDebugModeActive } =
-  useCalibrationBle()
+const { configStatus, attachCalibrationServices, detachCalibrationServices } = useCalibrationBle()
 const { requestWakeLock, releaseWakeLock, bindWakeLockConnectionCheck } = useWakeLock()
 
 bindWakeLockConnectionCheck(() => connectionState.value === 'connected')
@@ -236,7 +235,7 @@ async function connectToDevice(target: BluetoothDevice): Promise<void> {
 
   await subscribeMeasurementMode(server, mode.value)
   await subscribeBattery(server)
-  await attachCalibrationServices(server, debugService, mode.value === 'debug')
+  await attachCalibrationServices(server, debugService)
 
   if (userDisconnected || device !== target) {
     cleanupConnectionState()
@@ -371,8 +370,6 @@ async function switchMode(nextMode: AppMode): Promise<boolean> {
   if (modeSwitching.value || mode.value === nextMode) return false
   const { addLog, notify } = useEventLog()
 
-  setDebugModeActive(nextMode === 'debug')
-
   if (connectionState.value === 'connected' && gattServer?.connected) {
     if (nextMode === 'debug' && !hasDebugService.value) {
       addLog('BLE Debug service is not active on this firmware.')
@@ -393,7 +390,6 @@ async function switchMode(nextMode: AppMode): Promise<boolean> {
       const ok = await subscribeMeasurementMode(gattServer, nextMode)
       if (!ok) {
         mode.value = prevMode
-        setDebugModeActive(prevMode === 'debug')
         await subscribeMeasurementMode(gattServer, prevMode)
         return false
       }

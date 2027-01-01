@@ -19,6 +19,7 @@ const {
   hasConfigService,
   hasScaleCalChar,
   hasDebugRawChar,
+  showCalDiagnostics,
   zeroCalPending,
   deviceConfig,
   configStatus,
@@ -299,7 +300,7 @@ async function onStartScaleCal(): Promise<void> {
     </div>
 
     <CalibrationDebugPanel
-      v-if="hasDebugRawChar && calDebugScale"
+      v-if="showCalDiagnostics && hasDebugRawChar && calDebugScale"
       :capture="calDebugScale"
       :version="calDebugVersion"
       :scale-left="effectiveScaleLeft"

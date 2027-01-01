@@ -24,6 +24,7 @@ const {
   hasControlPoint,
   hasConfigService,
   hasDebugRawChar,
+  showCalDiagnostics,
   zeroCalPending,
   deviceConfig,
   configStatus,
@@ -174,7 +175,7 @@ const savedScaleRight = computed<number | null>(() => {
       </UButton>
 
       <CalibrationDebugPanel
-        v-if="hasDebugRawChar && calDebugZero"
+        v-if="showCalDiagnostics && hasDebugRawChar && calDebugZero"
         :capture="calDebugZero"
         :version="calDebugVersion"
         :scale-left="savedScaleLeft"
