@@ -108,6 +108,14 @@ bool loopPowerMeasurement(uint32_t now) {
     return false;
 }
 
+uint32_t getNextMeasurementDelayMs(uint32_t now) {
+    const uint32_t elapsed = now - lastLoopMs;
+    if (elapsed >= LOOP_DT_MS) {
+        return 0;
+    }
+    return LOOP_DT_MS - elapsed;
+}
+
 void step(uint32_t now) {
     float ax = 0.0f, ay = 0.0f, gz = 0.0f;
     if (imu.readCrankMotion(ax, ay, gz)) {
