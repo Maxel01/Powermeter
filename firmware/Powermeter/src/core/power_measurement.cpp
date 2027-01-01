@@ -209,4 +209,11 @@ void step(uint32_t now) {
         lastCrankTimestamp,
         now
     );
+
+    updateDebugRawCharacteristic(
+        leftUpdated, leftLoadCell.getLastRaw(),
+        rightUpdated, rightLoadCell.getLastRaw(),
+        omega,
+        now
+    );
 }

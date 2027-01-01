@@ -6,12 +6,16 @@
 // ==============================================================================
 // Debug BLE Service & Characteristic Constants
 // ==============================================================================
-static const char* const UUID_DEBUG_SERVICE        = "6E400001-b0ec-4884-8fea-f66f43393e3f";
-static const char* const UUID_DEBUG_CHARACTERISTIC = "6E400002-b0ec-4884-8fea-f66f43393e3f";
+static const char* const UUID_DEBUG_SERVICE            = "6E400001-b0ec-4884-8fea-f66f43393e3f";
+static const char* const UUID_DEBUG_CHARACTERISTIC     = "6E400002-b0ec-4884-8fea-f66f43393e3f";
+static const char* const UUID_DEBUG_RAW_CHARACTERISTIC = "6E400003-b0ec-4884-8fea-f66f43393e3f";
 static constexpr int DEBUG_LOOP_HZ = 100;
 static constexpr size_t DEBUG_SAMPLE_SIZE = 48;
 static constexpr size_t DEBUG_BATCH_SIZE = DEBUG_BLE_BATCH_SIZE;
 static constexpr size_t DEBUG_PACKET_SIZE = DEBUG_SAMPLE_SIZE * DEBUG_BATCH_SIZE;
+static constexpr size_t DEBUG_RAW_SAMPLE_SIZE = 20;
+static constexpr size_t DEBUG_RAW_BATCH_SIZE  = 4;
+static constexpr size_t DEBUG_RAW_PACKET_SIZE = DEBUG_RAW_SAMPLE_SIZE * DEBUG_RAW_BATCH_SIZE;
 static constexpr int DEBUG_MIN_STEPS_BY_RATE =
     (DEBUG_LOOP_HZ + DEBUG_BLE_MAX_NOTIFY_HZ - 1) / DEBUG_BLE_MAX_NOTIFY_HZ;
 static constexpr int DEBUG_STEPS_PER_NOTIFY =
@@ -28,19 +32,25 @@ static_assert(DEBUG_BLE_MAX_NOTIFY_HZ >= 1 && DEBUG_BLE_MAX_NOTIFY_HZ <= DEBUG_L
 
 BLEService debugService(UUID_DEBUG_SERVICE);
 BLECharacteristic debugCharacteristic(UUID_DEBUG_CHARACTERISTIC, BLENotify, DEBUG_PACKET_SIZE);
+BLECharacteristic debugRawCharacteristic(UUID_DEBUG_RAW_CHARACTERISTIC, BLENotify, DEBUG_RAW_PACKET_SIZE);
 
 static bool bleInitialized = false;
 static uint8_t batchBuf[DEBUG_PACKET_SIZE];
 static int stepInCycle = 0;
 static size_t batchCount = 0;
+static uint8_t rawBatchBuf[DEBUG_RAW_PACKET_SIZE];
+static size_t rawBatchCount = 0;
 
 void enableDebugBLEAdvertising() {
     if (!bleInitialized) {
         debugService.addCharacteristic(debugCharacteristic);
+        debugService.addCharacteristic(debugRawCharacteristic);
         BLE.addService(debugService);
 
         const uint8_t initialData[DEBUG_PACKET_SIZE] = {0};
         debugCharacteristic.writeValue(initialData, DEBUG_PACKET_SIZE);
+        const uint8_t initialRawData[DEBUG_RAW_PACKET_SIZE] = {0};
+        debugRawCharacteristic.writeValue(initialRawData, DEBUG_RAW_PACKET_SIZE);
 
         bleInitialized = true;
     }
@@ -97,6 +107,40 @@ void updateDebugCharacteristic(
         DEBUG_PRINTLN(" N");
         stepInCycle = 0;
         batchCount = 0;
+    }
+}
+
+void updateDebugRawCharacteristic(
+    bool leftUpdated, long rawLeft,
+    bool rightUpdated, long rawRight,
+    float omega,
+    uint32_t timestampMs
+) {
+    if (!bleInitialized || !debugRawCharacteristic.subscribed()) {
+        rawBatchCount = 0;
+        return;
+    }
+
+    if (!leftUpdated && !rightUpdated) {
+        return;
+    }
+
+    uint8_t* dst = &rawBatchBuf[rawBatchCount * DEBUG_RAW_SAMPLE_SIZE];
+    const int32_t rL   = static_cast<int32_t>(rawLeft);
+    const int32_t rR   = static_cast<int32_t>(rawRight);
+    const uint8_t mask = (leftUpdated ? 0x01U : 0x00U) | (rightUpdated ? 0x02U : 0x00U);
+
+    memset(dst, 0, DEBUG_RAW_SAMPLE_SIZE);
+    memcpy(&dst[0],  &rL,          4);
+    memcpy(&dst[4],  &rR,          4);
+    memcpy(&dst[8],  &omega,       4);
+    memcpy(&dst[12], &timestampMs, 4);
+    dst[16] = mask;
+    rawBatchCount++;
+
+    if (rawBatchCount >= DEBUG_RAW_BATCH_SIZE) {
+        debugRawCharacteristic.writeValue(rawBatchBuf, rawBatchCount * DEBUG_RAW_SAMPLE_SIZE);
+        rawBatchCount = 0;
     }
 }
 

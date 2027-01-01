@@ -20,6 +20,20 @@ void updateDebugCharacteristic(
     uint16_t crankRevolutions, uint16_t lastCrankTimestamp,
     uint32_t timestampMs
 );
+
+// 20-byte raw HX711 debug payload (batched up to 4 samples = 80 bytes):
+// [0..3]   int32_t  rawLeft
+// [4..7]   int32_t  rawRight
+// [8..11]  float    omega [rad/s]
+// [12..15] uint32_t timestampMs (MCU millis())
+// [16]     uint8_t  updatedMask (bit 0 = Left updated, bit 1 = Right updated)
+// [17..19] uint8_t  reserved[3] (0)
+void updateDebugRawCharacteristic(
+    bool leftUpdated, long rawLeft,
+    bool rightUpdated, long rawRight,
+    float omega,
+    uint32_t timestampMs
+);
 #else
 inline void enableDebugBLEAdvertising() {}
 
@@ -28,6 +42,13 @@ inline void updateDebugCharacteristic(
     float, float, float, float,
     float, float, float,
     uint16_t, uint16_t,
+    uint32_t
+) {}
+
+inline void updateDebugRawCharacteristic(
+    bool, long,
+    bool, long,
+    float,
     uint32_t
 ) {}
 #endif
