@@ -1,5 +1,6 @@
 #include "imu_lsm6ds3.h"
 #include "../../debug/debug_serial.h"
+#include <Wire.h>
 
 #if defined(BOARD_XIAO_BLE_SENSE)
 
@@ -7,7 +8,7 @@ ImuLsm6ds3::ImuLsm6ds3(uint8_t address)
     : lsm(I2C_MODE, address) {
 
     // Must match full-scale ranges written in enableMeasurement(), since
-    // lsm.readFloatAccel*/readFloatGyro* scale raw values using these fields.
+    // lsm.calcAccel/calcGyro scale raw values using these fields.
     lsm.settings.accelRange = 4;   // ±4g
     lsm.settings.gyroRange = 1000; // ±1000 dps (~166.7 RPM max)
 }
@@ -18,25 +19,31 @@ bool ImuLsm6ds3::begin() {
         DEBUG_PRINTLN("Failed to initialize LSM6DS3!");
         return false;
     }
+    Wire1.setClock(400000);
     DEBUG_PRINTLN("LSM6DS3 initialized successfully.");
     return true;
 }
 
-int ImuLsm6ds3::readAcceleration(float& x, float& y, float& z) {
-    x = lsm.readFloatAccelX();
-    y = lsm.readFloatAccelY();
-    z = lsm.readFloatAccelZ();
-    return 1;
-}
+bool ImuLsm6ds3::readCrankMotion(float& ax, float& ay, float& gz) {
+    uint8_t buf[6] = {0};
+    if (lsm.readRegisterRegion(buf, LSM6DS3_ACC_GYRO_OUTZ_L_G, sizeof(buf)) != IMU_SUCCESS) {
+        return false;
+    }
 
-int ImuLsm6ds3::readGyroscope(float& x, float& y, float& z) {
-    x = lsm.readFloatGyroX();
-    y = lsm.readFloatGyroY();
-    z = -lsm.readFloatGyroZ();
-    return 1;
+    const int16_t gzRaw = static_cast<int16_t>(static_cast<uint16_t>(buf[0]) | (static_cast<uint16_t>(buf[1]) << 8));
+    const int16_t axRaw = static_cast<int16_t>(static_cast<uint16_t>(buf[2]) | (static_cast<uint16_t>(buf[3]) << 8));
+    const int16_t ayRaw = static_cast<int16_t>(static_cast<uint16_t>(buf[4]) | (static_cast<uint16_t>(buf[5]) << 8));
+
+    gz = -lsm.calcGyro(gzRaw);
+    ax = lsm.calcAccel(axRaw);
+    ay = lsm.calcAccel(ayRaw);
+    return true;
 }
 
 void ImuLsm6ds3::enableMeasurement() {
+    // Ensure BDU = 1 and IF_INC = 1 (0x44) for tear-free multi-byte burst reads
+    lsm.writeRegister(LSM6DS3_ACC_GYRO_CTRL3_C, 0x44);
+
     // Restore Accelerometer High-Performance mode (XL_HM_MODE = 0 in CTRL6_C)
     uint8_t ctrl6 = 0;
     lsm.readRegister(&ctrl6, LSM6DS3_ACC_GYRO_CTRL6_C);

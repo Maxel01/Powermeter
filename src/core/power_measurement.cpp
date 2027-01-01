@@ -42,6 +42,8 @@ static bool balanceHasRev        = false;
 static uint32_t balanceLastRevMs = 0;
 
 static uint32_t lastLoopMs   = 0;
+static float lastOmega       = 0.0f;
+static float lastAccelAngleRad = 0.0f;
 
 static void checkSensorConnectivity() {
     leftCrankConnected  = leftLoadCell.isConnected();
@@ -80,6 +82,8 @@ void enablePowerMeasurement() {
     pedalBalancePercent = 50;
 
     imu.enableMeasurement();
+    lastOmega = 0.0f;
+    lastAccelAngleRad = 0.0f;
     lastLoopMs = millis();
 }
 
@@ -104,9 +108,22 @@ bool loopPowerMeasurement(uint32_t now) {
     return false;
 }
 
+uint32_t getNextMeasurementDelayMs(uint32_t now) {
+    const uint32_t elapsed = now - lastLoopMs;
+    if (elapsed >= LOOP_DT_MS) {
+        return 0;
+    }
+    return LOOP_DT_MS - elapsed;
+}
+
 void step(uint32_t now) {
-    float omega = readAngularVelocity();
-    float accAngle = readAcceleratorAngle();
+    float ax = 0.0f, ay = 0.0f, gz = 0.0f;
+    if (imu.readCrankMotion(ax, ay, gz)) {
+        lastOmega = gz * PI / 180.0f;
+        lastAccelAngleRad = atan2f(-ax, ay) + PI;
+    }
+    const float omega = lastOmega;
+    const float accAngle = lastAccelAngleRad;
 
     bool leftUpdated  = leftLoadCell.update(now);
     bool rightUpdated = rightLoadCell.update(now);
@@ -203,22 +220,4 @@ void step(uint32_t now) {
         lastCrankTimestamp,
         now
     );
-}
-
-float readAngularVelocity() {
-    static float lastOmega = 0.0f;
-    float gx = 0, gy = 0, gz = 0;
-    if (imu.readGyroscope(gx, gy, gz)) {
-        lastOmega = gz * PI / 180.0f;
-    }
-    return lastOmega;
-}
-
-float readAcceleratorAngle() {
-    static float accelAngleRad = 0.0f;
-    float ax = 0, ay = 0, az = 0;
-    if (imu.readAcceleration(ax, ay, az)) {
-        accelAngleRad = atan2f(-ax, ay) + PI;
-    }
-    return accelAngleRad;
 }

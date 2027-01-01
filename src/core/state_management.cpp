@@ -21,6 +21,8 @@ const char* toString(PMState s) {
 
 #if DEBUG_VIA_SERIAL
 uint32_t loopCounter = 0;
+uint32_t sleepSumMs = 0;
+uint32_t sleepCount = 0;
 #endif
 
 void loopState() {
@@ -70,12 +72,41 @@ void loopState() {
 #if DEBUG_VIA_SERIAL
             DEBUG_PRINT("[BLE] CPS sent | Loop: ");
             DEBUG_PRINT(loopCounter * (1000UL / BLE_INTERVAL_MS));
-            DEBUG_PRINT(" Hz | Power: ");
+            DEBUG_PRINT(" Hz | Sleep: ");
+            if (sleepCount > 0) {
+                DEBUG_PRINT(static_cast<float>(sleepSumMs) / static_cast<float>(sleepCount), 1);
+            } else {
+                DEBUG_PRINT(0.0f, 1);
+            }
+            DEBUG_PRINT(" ms (");
+            DEBUG_PRINT(sleepSumMs);
+            DEBUG_PRINT("/");
+            DEBUG_PRINT(BLE_INTERVAL_MS);
+            DEBUG_PRINT(" ms) | Power: ");
             DEBUG_PRINT(blePowerW);
             DEBUG_PRINT(" W | Rev: ");
             DEBUG_PRINTLN(crankRevolutions);
             loopCounter = 0;
+            sleepSumMs = 0;
+            sleepCount = 0;
 #endif
+        }
+
+        const uint32_t afterMs = millis();
+        uint32_t sleepMs = getNextMeasurementDelayMs(afterMs);
+        const uint32_t bleElapsed = afterMs - lastBleMs;
+        const uint32_t bleRemaining = (bleElapsed >= BLE_INTERVAL_MS) ? 0 : (BLE_INTERVAL_MS - bleElapsed);
+        if (bleRemaining < sleepMs) {
+            sleepMs = bleRemaining;
+        }
+        // Leave 1 ms margin for RTOS tick quantization so the 100 Hz tick never oversleeps
+        if (sleepMs > 1) {
+            const uint32_t d = sleepMs - 1;
+#if DEBUG_VIA_SERIAL
+            sleepSumMs += d;
+            ++sleepCount;
+#endif
+            delay(d);
         }
     } else {
         delay(10);

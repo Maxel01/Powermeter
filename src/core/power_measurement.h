@@ -18,9 +18,8 @@ extern uint8_t pedalBalancePercent; // 0 - 100% (Left pedal contribution)
 
 void enablePowerMeasurement();
 bool loopPowerMeasurement(uint32_t now);
+uint32_t getNextMeasurementDelayMs(uint32_t now);
 void step(uint32_t now);
-float readAngularVelocity();
-float readAcceleratorAngle();
 void disablePowerMeasurement();
 
 void pollZeroCalibration(uint32_t now);
