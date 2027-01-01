@@ -1,6 +1,6 @@
 // =============================================================================
 // BLE UUIDs & Protocol Constants
-// 1:1 compatible with firmware (src/ble/*), tools/live_monitor.py & tools/analysis
+// 1:1 compatible with firmware (src/ble/*) & tools/analysis
 // =============================================================================
 
 export const CYCLING_POWER_SERVICE_UUID = 0x1818

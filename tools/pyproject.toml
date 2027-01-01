@@ -1,20 +1,16 @@
 [project]
 name = "powermeter-tools"
 version = "0.1.0"
-description = "Analysis, simulation, and live telemetry tools for bike powermeter"
+description = "Offline analysis and simulation tools for bike powermeter"
 requires-python = ">=3.11"
 dependencies = [
-    "bleak>=0.22.0",
     "numpy>=2.0.0",
     "pandas>=2.2.0",
     "scipy>=1.14.0",
     "matplotlib>=3.9.0",
-    "pyqtgraph>=0.14.0",
-    "pyside6>=6.12.1",
 ]
 
 [project.scripts]
-pm-live = "live_monitor:cli_main"
 pm-analyze = "analysis.__main__:main"
 
 [build-system]
@@ -23,4 +19,3 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["analysis"]
-py-modules = ["live_monitor"]
