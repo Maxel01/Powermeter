@@ -8,24 +8,64 @@
 
 ScaleCalibrator::ScaleCalibrator(LoadCell& leftCell, LoadCell& rightCell)
     : _cells{&leftCell, &rightCell},
+      _phase(ScaleCalPhase::None),
       _dirty(false),
       _result(ScaleCalResult::Idle),
       _channel(0),
       _referenceForceN(0.0f),
-      _computedScale(0.0f) {
+      _computedScale(0.0f),
+      _zeroRefRaw{0.0, 0.0},
+      _hasZeroRef{false, false} {
 }
 
 void ScaleCalibrator::cancel() {
-    if (_collector.isActive() || _result != ScaleCalResult::Idle) {
+    if (_collector.isActive() || _result != ScaleCalResult::Idle || _hasZeroRef[0] || _hasZeroRef[1]) {
         _collector.reset();
-        _result        = ScaleCalResult::Idle;
-        _computedScale = 0.0f;
-        _dirty         = true;
+        _phase          = ScaleCalPhase::None;
+        _hasZeroRef[0]  = false;
+        _hasZeroRef[1]  = false;
+        _zeroRefRaw[0]  = 0.0;
+        _zeroRefRaw[1]  = 0.0;
+        _result         = ScaleCalResult::Idle;
+        _computedScale  = 0.0f;
+        _dirty          = true;
     }
+}
+
+bool ScaleCalibrator::startZeroRef(uint8_t channel, uint32_t now) {
+    _collector.reset();
+    _phase         = ScaleCalPhase::None;
+    _computedScale = 0.0f;
+    _channel       = (channel < 2) ? channel : 0;
+
+    if (channel >= 2) {
+        DEBUG_PRINTLN("[ScaleCal] Failed: Invalid channel.");
+        finish(ScaleCalResult::ErrInvalidParam);
+        return false;
+    }
+
+    if (!_cells[channel]->isConnected()) {
+        DEBUG_PRINTLN("[ScaleCal] Failed: Selected HX711 not connected.");
+        finish(ScaleCalResult::ErrNotConnected);
+        return false;
+    }
+
+    _hasZeroRef[channel] = false;
+    _collector.start(channel == 0, channel == 1, now);
+    _phase  = ScaleCalPhase::ZeroRef;
+    _result = ScaleCalResult::InProgress;
+    _dirty  = true;
+
+    DEBUG_PRINT("[ScaleCal] ZeroRef started Ch ");
+    DEBUG_PRINT(channel);
+    DEBUG_PRINT(" | samples=");
+    DEBUG_PRINTLN(RawSampleCollector::TARGET_SAMPLES);
+    return true;
 }
 
 bool ScaleCalibrator::start(uint8_t channel, float referenceForceN, uint32_t now) {
     _collector.reset();
+    _phase         = ScaleCalPhase::None;
     _computedScale = 0.0f;
     _channel       = (channel < 2) ? channel : 0;
 
@@ -41,16 +81,17 @@ bool ScaleCalibrator::start(uint8_t channel, float referenceForceN, uint32_t now
         return false;
     }
 
-    if (!_cells[channel]->hasValidOffset()) {
-        DEBUG_PRINTLN("[ScaleCal] Failed: Zero offset required first.");
+    if (!_hasZeroRef[channel]) {
+        DEBUG_PRINTLN("[ScaleCal] Failed: Unloaded 90-degree reference required first.");
         finish(ScaleCalResult::ErrNoOffset);
         return false;
     }
 
     _referenceForceN = referenceForceN;
     _collector.start(channel == 0, channel == 1, now);
-    _result          = ScaleCalResult::InProgress;
-    _dirty           = true;
+    _phase  = ScaleCalPhase::Loaded;
+    _result = ScaleCalResult::InProgress;
+    _dirty  = true;
 
     DEBUG_PRINT("[ScaleCal] Started Ch ");
     DEBUG_PRINT(channel);
@@ -62,6 +103,7 @@ bool ScaleCalibrator::start(uint8_t channel, float referenceForceN, uint32_t now
 }
 
 void ScaleCalibrator::finish(ScaleCalResult result, float computedScale) {
+    _phase         = ScaleCalPhase::None;
     _result        = result;
     _computedScale = computedScale;
     _dirty         = true;
@@ -107,8 +149,20 @@ void ScaleCalibrator::update(uint32_t now, float omega, bool leftUpdated, bool r
             return;
     }
 
-    const double avgRaw   = _collector.getAverageRawPrecise(_channel);
-    const double deltaRaw = avgRaw - static_cast<double>(_cells[_channel]->getOffset());
+    const double avgRaw = _collector.getAverageRawPrecise(_channel);
+
+    if (_phase == ScaleCalPhase::ZeroRef) {
+        _zeroRefRaw[_channel] = avgRaw;
+        _hasZeroRef[_channel] = true;
+        DEBUG_PRINT("[ScaleCal] ZeroRef Done Ch ");
+        DEBUG_PRINT(_channel);
+        DEBUG_PRINT(" | avgRaw=");
+        DEBUG_PRINTLN(avgRaw, 1);
+        finish(ScaleCalResult::ZeroReady, 0.0f);
+        return;
+    }
+
+    const double deltaRaw = avgRaw - _zeroRefRaw[_channel];
     if (fabs(deltaRaw) < MIN_DELTA_COUNTS) {
         DEBUG_PRINT("[ScaleCal] Aborted: Load delta too small (");
         DEBUG_PRINT(deltaRaw, 1);
@@ -138,6 +192,10 @@ void ScaleCalibrator::update(uint32_t now, float omega, bool leftUpdated, bool r
     DEBUG_PRINT(" | scale=");
     DEBUG_PRINTLN(scale, 7);
     finish(ScaleCalResult::Success, scale);
+}
+
+bool ScaleCalibrator::hasZeroRef(uint8_t channel) const {
+    return (channel < 2) && _hasZeroRef[channel];
 }
 
 bool ScaleCalibrator::consumeDirty() {

@@ -31,6 +31,7 @@ void pollZeroCalibration(uint32_t now);
 
 void refreshCalibrationState();
 bool applyAndSaveCalibrationConfig(const CalibrationConfig& patch, uint8_t clearMask = 0);
+bool startScaleZeroRef(uint8_t channel, uint32_t now);
 bool startScaleCalibration(uint8_t channel, float referenceForceN, uint32_t now);
 
 float getCrankLengthM();

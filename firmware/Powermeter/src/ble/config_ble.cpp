@@ -20,6 +20,7 @@ constexpr size_t  SCALE_CAL_CMD_SIZE      = 8;
 constexpr size_t  SCALE_CAL_STATUS_SIZE   = 12;
 constexpr uint8_t SCALE_CAL_OPCODE_START  = 0x01;
 constexpr uint8_t SCALE_CAL_OPCODE_CANCEL = 0x02;
+constexpr uint8_t SCALE_CAL_OPCODE_ZERO   = 0x03;
 
 BLEService configService(UUID_CONFIG_SERVICE);
 BLECharacteristic configCharacteristic(UUID_CONFIG_CHAR, BLERead | BLEWrite, CONFIG_PACKET_SIZE);
@@ -108,6 +109,8 @@ void pollConfigBle() {
         if (len >= 1 && raw[0] == SCALE_CAL_OPCODE_CANCEL) {
             scaleCalibrator.cancel();
             DEBUG_PRINTLN("[ConfigBLE] Scale calibration cancelled.");
+        } else if (len >= 2 && raw[0] == SCALE_CAL_OPCODE_ZERO) {
+            startScaleZeroRef(raw[1], millis());
         } else if (len == static_cast<int>(SCALE_CAL_CMD_SIZE) && raw[0] == SCALE_CAL_OPCODE_START) {
             const uint8_t channel = raw[1];
             float referenceForceN = 0.0f;

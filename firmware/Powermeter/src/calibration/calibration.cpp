@@ -82,6 +82,15 @@ bool applyAndSaveCalibrationConfig(const CalibrationConfig& patch, uint8_t clear
     return true;
 }
 
+bool startScaleZeroRef(uint8_t channel, uint32_t now) {
+    if (zeroCalibrator.isActive()) {
+        DEBUG_PRINTLN("[ScaleCal] Failed: Zero calibration in progress.");
+        return false;
+    }
+    checkSensorConnectivity();
+    return scaleCalibrator.startZeroRef(channel, now);
+}
+
 bool startScaleCalibration(uint8_t channel, float referenceForceN, uint32_t now) {
     if (zeroCalibrator.isActive()) {
         DEBUG_PRINTLN("[ScaleCal] Failed: Zero calibration in progress.");
