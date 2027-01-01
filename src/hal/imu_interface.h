@@ -8,10 +8,8 @@ public:
     // Initializes the IMU hardware
     virtual bool begin() = 0;
 
-    // Measurement data access
-    virtual int readAcceleration(float& x, float& y, float& z) = 0;
-
-    virtual int readGyroscope(float& x, float& y, float& z) = 0;
+    // ax, ay in g; gz in deg/s (positive = forward crank rotation).
+    virtual bool readCrankMotion(float& ax, float& ay, float& gz) = 0;
 
     // Power / Mode management
     virtual void enableMeasurement() = 0;

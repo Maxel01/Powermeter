@@ -6,6 +6,9 @@
 #define GYRO_RANGE (BMI2_GYR_RANGE_1000)
 #define GYRO_SCALE (1 << GYRO_RANGE)
 
+static constexpr float ACCEL_LSB_PER_G  = 8192.0f;                                  // ±4g
+static constexpr float GYRO_LSB_PER_DPS = 16.384f * static_cast<float>(GYRO_SCALE); // ±1000 dps
+
 ImuBmi270::ImuBmi270(TwoWire& wire)
     : BoschSensorClass(wire),
       currentMode(MODE_MEASUREMENT),
@@ -23,16 +26,25 @@ bool ImuBmi270::begin() {
     return (retVal == 1);
 }
 
-int ImuBmi270::readAcceleration(float& x, float& y, float& z) {
-    return BoschSensorClass::readAcceleration(x, y, z);
-}
+bool ImuBmi270::readCrankMotion(float& ax, float& ay, float& gz) {
+    if (!bmiDev) {
+        return false;
+    }
 
-int ImuBmi270::readGyroscope(float& x, float& y, float& z) {
-    int retVal = BoschSensorClass::readGyroscope(x, y, z);
-    x /= GYRO_SCALE;
-    y /= GYRO_SCALE;
-    z /= GYRO_SCALE;
-    return retVal;
+    uint8_t buf[BMI2_ACC_GYR_NUM_BYTES] = {0};
+    if (bmi2_get_regs(BMI2_ACC_X_LSB_ADDR, buf, BMI2_ACC_GYR_NUM_BYTES, bmiDev) != BMI2_OK) {
+        return false;
+    }
+
+    const int16_t rawAccX = static_cast<int16_t>(static_cast<uint16_t>(buf[0]) | (static_cast<uint16_t>(buf[1]) << 8));
+    const int16_t rawAccY = static_cast<int16_t>(static_cast<uint16_t>(buf[2]) | (static_cast<uint16_t>(buf[3]) << 8));
+    const int16_t rawGyrZ = static_cast<int16_t>(static_cast<uint16_t>(buf[10]) | (static_cast<uint16_t>(buf[11]) << 8));
+
+    // Nano 33 BLE mounts the BMI270 rotated on the PCB (matches BoschSensorClass)
+    ax = -rawAccY / ACCEL_LSB_PER_G;
+    ay = -rawAccX / ACCEL_LSB_PER_G;
+    gz = rawGyrZ / GYRO_LSB_PER_DPS;
+    return true;
 }
 
 int8_t ImuBmi270::configure_sensor(struct bmi2_dev* dev) {
