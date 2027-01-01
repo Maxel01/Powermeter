@@ -2,9 +2,7 @@
 #include <Arduino.h>
 #include "imu_interface.h"
 
-void initPowerManagerEarly();
-bool didWakeFromSystemOff();
-uint32_t getBootResetReason();
+void initPowerManager();
 
 void saveRetainedZeroOffset(uint8_t channel, long offset);
 bool getRetainedZeroOffset(uint8_t channel, long& offsetOut);

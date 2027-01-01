@@ -12,18 +12,14 @@ struct alignas(32) RetainedPowerState {
     uint32_t version;
     int32_t  zeroOffset[2];
     uint8_t  hasOffset[2];
-    uint8_t  inSystemOff;
-    uint8_t  reserved;
+    uint16_t reserved;
     uint32_t checksum;
 };
 
 static constexpr uint32_t RETAINED_MAGIC = 0x504D5254UL; // "PMRT"
 static constexpr uint32_t RETAINED_VERSION = 1UL;
-static constexpr uint8_t  GPREGRET2_SYSTEMOFF_MAGIC = 0xA5U;
 
 __attribute__((section(".noinit"))) static RetainedPowerState s_retained;
-static bool s_wokeFromSystemOff = false;
-static uint32_t s_bootResetReason = 0;
 
 static uint32_t computeChecksum(const RetainedPowerState& state) {
     const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&state);
@@ -72,17 +68,10 @@ static void configureSystemOffRamRetention() {
     }
 }
 
-void initPowerManagerEarly() {
-    s_bootResetReason = nrf_power_resetreas_get();
-    nrf_power_resetreas_clear(s_bootResetReason);
-
-    const uint8_t gpreg2 = nrf_power_gpregret2_get();
-    nrf_power_gpregret2_set(0);
-
+void initPowerManager() {
     const bool wasValid = (s_retained.magic == RETAINED_MAGIC) &&
                           (s_retained.version == RETAINED_VERSION) &&
                           (s_retained.checksum == computeChecksum(s_retained));
-    const bool prevInSystemOff = wasValid && (s_retained.inSystemOff != 0);
 
     if (!wasValid) {
         s_retained.magic = RETAINED_MAGIC;
@@ -91,27 +80,11 @@ void initPowerManagerEarly() {
         s_retained.zeroOffset[1] = 0;
         s_retained.hasOffset[0] = 0;
         s_retained.hasOffset[1] = 0;
-        s_retained.inSystemOff = 0;
         s_retained.reserved = 0;
-    } else {
-        s_retained.inSystemOff = 0;
+        s_retained.checksum = computeChecksum(s_retained);
     }
-    s_retained.checksum = computeChecksum(s_retained);
-
-    const bool wokeByOffBit = (s_bootResetReason & POWER_RESETREAS_OFF_Msk) != 0;
-    const bool wokeByMarker = prevInSystemOff || (gpreg2 == GPREGRET2_SYSTEMOFF_MAGIC);
-    const bool wasPinReset  = (s_bootResetReason & POWER_RESETREAS_RESETPIN_Msk) != 0;
-    s_wokeFromSystemOff = (wokeByOffBit || wokeByMarker) && !wasPinReset;
 
     configureSystemOffRamRetention();
-}
-
-bool didWakeFromSystemOff() {
-    return s_wokeFromSystemOff;
-}
-
-uint32_t getBootResetReason() {
-    return s_bootResetReason;
 }
 
 void saveRetainedZeroOffset(uint8_t channel, long offset) {
@@ -122,6 +95,7 @@ void saveRetainedZeroOffset(uint8_t channel, long offset) {
     s_retained.version = RETAINED_VERSION;
     s_retained.zeroOffset[channel] = static_cast<int32_t>(offset);
     s_retained.hasOffset[channel] = 1;
+    s_retained.reserved = 0;
     s_retained.checksum = computeChecksum(s_retained);
     configureSystemOffRamRetention();
 }
@@ -187,11 +161,8 @@ void enterSystemOff() {
         NRF_GPIOTE->CONFIG[i] = 0;
     }
 
-    // Persist System-OFF marker and retain only the 4 KB RAM section containing s_retained
-    s_retained.inSystemOff = 1;
-    s_retained.checksum = computeChecksum(s_retained);
+    // Retain only the 4 KB RAM section containing s_retained
     configureSystemOffRamRetention();
-    nrf_power_gpregret2_set(GPREGRET2_SYSTEMOFF_MAGIC);
 
     // Arm GPIO SENSE_HIGH on IMU INT1 and clear pending port latches
     nrf_gpio_cfg_sense_input(wakePin, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_HIGH);

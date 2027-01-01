@@ -27,22 +27,15 @@
 #endif
 
 void setup() {
-    initPowerManagerEarly();
+    initPowerManager();
 
     DEBUG_SERIAL_BEGIN(115200);
-    DEBUG_PRINT("Powermeter starting... RESETREAS=0x");
-    DEBUG_PRINTLN(getBootResetReason(), HEX);
+    DEBUG_PRINTLN("Powermeter starting...");
 
     initBoard();
     imu.begin();
 
-    if (didWakeFromSystemOff()) {
-        DEBUG_PRINTLN("Wake from SYSTEMOFF detected -> Advertising");
-        enterAdvertising();
-    } else {
-        DEBUG_PRINTLN("Cold boot / pin reset -> Sleep (SYSTEMOFF)");
-        enterSleep();
-    }
+    enterAdvertising();
 }
 
 void loop() {
