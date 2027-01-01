@@ -26,7 +26,7 @@ uint32_t sleepSumMs = 0;
 
 void loopState() {
     uint32_t now = millis();
-    updateStatusLed(state, !hx711Connected, now);
+    updateStatusLed(state, hx711Connected ? LedStatusCode::Ok : LedStatusCode::NoSensor, now);
 
     if(state == PMState::Advertising) {
         BLEDevice central = BLE.central();

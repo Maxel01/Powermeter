@@ -29,7 +29,8 @@ enum class BoardLedColor {
     Off,
     Red,
     Green,
-    Blue
+    Blue,
+    Yellow
 };
 
 void setBoardLed(BoardLedColor color);
