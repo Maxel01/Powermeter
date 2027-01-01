@@ -289,6 +289,137 @@
       line-height: 1.45;
       white-space: pre-wrap;
     }
+
+    .config-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .config-card summary {
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      user-select: none;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .config-card summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .config-card[open] summary {
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .cfg-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .cfg-badge {
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--card-border);
+      background: rgba(15, 23, 42, 0.6);
+      color: var(--muted);
+    }
+
+    .cfg-badge.ok {
+      border-color: #16a34a;
+      color: #86efac;
+    }
+
+    .cfg-badge.warn {
+      border-color: #ca8a04;
+      color: #fde047;
+    }
+
+    .cfg-badge.err {
+      border-color: #dc2626;
+      color: #fca5a5;
+    }
+
+    .cfg-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .cfg-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .cfg-field input,
+    .cfg-field select {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 0.9rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .cfg-field input:focus,
+    .cfg-field select:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .cfg-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .cfg-row .btn {
+      flex: 1 1 140px;
+      min-height: 40px;
+      font-size: 0.85rem;
+    }
+
+    .cfg-wizard {
+      border-top: 1px solid var(--card-border);
+      padding-top: 10px;
+      margin-top: 8px;
+    }
+
+    .cfg-live {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      line-height: 1.5;
+    }
+
+    .cfg-section-title {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
   </style>
 </head>
 <body>
@@ -375,6 +506,75 @@
     </label>
   </div>
 
+  <details id="configCard" class="config-card">
+    <summary>
+      <span>Konfiguration &amp; Kalibrierung (Flash)</span>
+      <span id="cfgSummaryBadge" class="cfg-badge">Nicht verbunden</span>
+    </summary>
+
+    <div class="cfg-badges">
+      <span id="cfgLedBadge" class="cfg-badge">LED: --</span>
+      <span id="cfgScaleLBadge" class="cfg-badge">Scale L: --</span>
+      <span id="cfgScaleRBadge" class="cfg-badge">Scale R: --</span>
+      <span id="cfgOffsetLBadge" class="cfg-badge">Offset L: --</span>
+      <span id="cfgOffsetRBadge" class="cfg-badge">Offset R: --</span>
+      <span id="cfgCrankBadge" class="cfg-badge">Kurbel: --</span>
+      <span id="cfgFallbackBadge" class="cfg-badge" style="display:none;">Single-Sided-Fallback aktiv</span>
+    </div>
+
+    <div class="cfg-grid">
+      <label class="cfg-field">
+        Kurbellänge [mm]
+        <input id="cfgCrankInput" type="number" step="0.5" min="100" max="250" placeholder="z. B. 175.0">
+      </label>
+      <label class="cfg-field">
+        Scale Links [N/count]
+        <input id="cfgScaleLInput" type="number" step="any" placeholder="ungesetzt">
+      </label>
+      <label class="cfg-field">
+        Scale Rechts [N/count]
+        <input id="cfgScaleRInput" type="number" step="any" placeholder="ungesetzt">
+      </label>
+    </div>
+
+    <div class="cfg-row">
+      <button id="cfgReadBtn" class="btn" type="button" disabled>Aus Flash lesen</button>
+      <button id="cfgSaveBtn" class="btn primary" type="button" disabled>Im Flash speichern</button>
+    </div>
+
+    <div class="cfg-wizard">
+      <div class="cfg-section-title">2-Punkt-Scale-Assistent</div>
+      <div class="cfg-grid">
+        <label class="cfg-field">
+          Seite
+          <select id="wizSideSelect">
+            <option value="left">Links</option>
+            <option value="right">Rechts</option>
+          </select>
+        </label>
+        <label class="cfg-field">
+          Referenzgewicht [kg]
+          <input id="wizMassInput" type="number" step="0.1" min="0.5" max="100" value="10.0">
+        </label>
+      </div>
+      <div id="wizLiveBox" class="cfg-live">Raw: -- | Offset: -- | ΔRaw: -- | Vorschau: -- N</div>
+      <div class="cfg-row">
+        <button id="wizZeroBtn" class="btn" type="button" disabled>1. Nullwert erfassen</button>
+        <button id="wizLoadBtn" class="btn" type="button" disabled>2. Belastet &amp; berechnen</button>
+        <button id="wizSaveSideBtn" class="btn primary" type="button" disabled>Nur Seite speichern</button>
+      </div>
+    </div>
+
+    <div class="cfg-wizard">
+      <div class="cfg-section-title">Backup (JSON)</div>
+      <div class="cfg-row" style="margin-bottom:0;">
+        <button id="cfgExportBtn" class="btn" type="button">JSON exportieren</button>
+        <button id="cfgImportBtn" class="btn" type="button">JSON importieren</button>
+        <input id="cfgImportFile" type="file" accept="application/json,.json" style="display:none;">
+      </div>
+    </div>
+  </details>
+
   <div class="log-card">
     <div class="log-title">Status-Log</div>
     <div id="logBox" class="log-box"></div>
@@ -393,6 +593,34 @@
     const DEBUG_CHAR_UUID = "6e400002-b0ec-4884-8fea-f66f43393e3f";
     const BATTERY_SERVICE_UUID = 0x180f;
     const BATTERY_CHAR_UUID = 0x2a19;
+    const CONFIG_SERVICE_UUID = "6e400010-b0ec-4884-8fea-f66f43393e3f";
+    const CONFIG_CHAR_UUID = "6e400011-b0ec-4884-8fea-f66f43393e3f";
+    const CONFIG_STATUS_CHAR_UUID = "6e400012-b0ec-4884-8fea-f66f43393e3f";
+
+    const CONFIG_PROTO_VERSION = 1;
+    const CAL_VALID_SCALE_L = 1 << 0;
+    const CAL_VALID_SCALE_R = 1 << 1;
+    const CAL_VALID_CRANK   = 1 << 2;
+
+    const CAL_FLAG_L_CONNECTED = 1 << 0;
+    const CAL_FLAG_R_CONNECTED = 1 << 1;
+    const CAL_FLAG_L_OFFSET    = 1 << 2;
+    const CAL_FLAG_R_OFFSET    = 1 << 3;
+    const CAL_FLAG_L_SCALE     = 1 << 4;
+    const CAL_FLAG_R_SCALE     = 1 << 5;
+    const CAL_FLAG_CRANK       = 1 << 6;
+    const CAL_FLAG_PARTIAL     = 1 << 7;
+
+    const LED_STATUS_LABELS = {
+      0: { text: "OK (Grün)", cls: "ok" },
+      1: { text: "Kein Sensor (2× Rot)", cls: "err" },
+      2: { text: "Config fehlt (3× Rot)", cls: "err" },
+      3: { text: "Nullen nötig (1× Gelb)", cls: "warn" },
+      4: { text: "Teilkalibriert (2× Gelb)", cls: "warn" },
+    };
+
+    const WIZ_SAMPLE_COUNT = 12; // ~3 s at 4 Hz
+    const GRAVITY_M_S2 = 9.80665;
 
     const DEBUG_CSV_HEADER =
       "timestamp,omega,accAngle,crankAngle,fLeft,fRight,fLeftPrev,fLeftNext,torque,powerInstant,powerFiltered,crankRevolutions,lastCrankTimestamp";
@@ -414,6 +642,13 @@
     let activeChar = null;
     let controlPointChar = null;
     let batteryChar = null;
+    let configChar = null;
+    let configStatusChar = null;
+    let lastCfgValidMask = 0;
+    let latestCfgStatus = null;
+    let wizRaw0 = { left: null, right: null };
+    let wizCalculatedScale = { left: null, right: null };
+    let wizCapture = null; // { phase: "zero"|"load", side: "left"|"right", samples: [], massKg: number }
     let zeroCalPending = false;
     let zeroCalTimer = null;
     let isConnected = false;
@@ -457,6 +692,28 @@
     const autoReconnectCb = el("autoReconnectCb");
     const wakeLockCb = el("wakeLockCb");
     const logBox = el("logBox");
+    const cfgSummaryBadge = el("cfgSummaryBadge");
+    const cfgLedBadge = el("cfgLedBadge");
+    const cfgScaleLBadge = el("cfgScaleLBadge");
+    const cfgScaleRBadge = el("cfgScaleRBadge");
+    const cfgOffsetLBadge = el("cfgOffsetLBadge");
+    const cfgOffsetRBadge = el("cfgOffsetRBadge");
+    const cfgCrankBadge = el("cfgCrankBadge");
+    const cfgFallbackBadge = el("cfgFallbackBadge");
+    const cfgCrankInput = el("cfgCrankInput");
+    const cfgScaleLInput = el("cfgScaleLInput");
+    const cfgScaleRInput = el("cfgScaleRInput");
+    const cfgReadBtn = el("cfgReadBtn");
+    const cfgSaveBtn = el("cfgSaveBtn");
+    const wizSideSelect = el("wizSideSelect");
+    const wizMassInput = el("wizMassInput");
+    const wizLiveBox = el("wizLiveBox");
+    const wizZeroBtn = el("wizZeroBtn");
+    const wizLoadBtn = el("wizLoadBtn");
+    const wizSaveSideBtn = el("wizSaveSideBtn");
+    const cfgExportBtn = el("cfgExportBtn");
+    const cfgImportBtn = el("cfgImportBtn");
+    const cfgImportFile = el("cfgImportFile");
     const canvas = el("liveChart");
     const ctx = canvas.getContext("2d");
 
@@ -529,6 +786,69 @@
       clearBtn.disabled = !hasRows;
       zeroBtn.disabled = !isConnected || !controlPointChar || zeroCalPending;
       zeroBtn.textContent = zeroCalPending ? "Nullung läuft..." : "Nullen (Zero)";
+      updateConfigUI();
+    }
+
+    function setCfgBadge(node, text, cls) {
+      node.textContent = text;
+      node.className = "cfg-badge" + (cls ? ` ${cls}` : "");
+    }
+
+    function updateConfigUI() {
+      const hasCfg = isConnected && configChar !== null;
+      const hasStatus = isConnected && configStatusChar !== null;
+      const capturing = wizCapture !== null;
+      const side = wizSideSelect.value;
+
+      cfgReadBtn.disabled = !hasCfg;
+      cfgSaveBtn.disabled = !hasCfg;
+      wizZeroBtn.disabled = !hasStatus || capturing;
+      wizLoadBtn.disabled = !hasStatus || capturing || wizRaw0[side] === null;
+      wizSaveSideBtn.disabled = !hasCfg || capturing || wizCalculatedScale[side] === null;
+
+      if (!isConnected) {
+        setCfgBadge(cfgSummaryBadge, "Nicht verbunden", "");
+      } else if (!hasCfg) {
+        setCfgBadge(cfgSummaryBadge, "Service nicht verfügbar", "warn");
+      } else if (latestCfgStatus) {
+        const info = LED_STATUS_LABELS[latestCfgStatus.ledStatusCode] || { text: `Code ${latestCfgStatus.ledStatusCode}`, cls: "" };
+        setCfgBadge(cfgSummaryBadge, info.text, info.cls);
+      } else {
+        setCfgBadge(cfgSummaryBadge, "Verbunden", "ok");
+      }
+
+      if (latestCfgStatus) {
+        const f = latestCfgStatus.statusFlags;
+        const info = LED_STATUS_LABELS[latestCfgStatus.ledStatusCode] || { text: `Code ${latestCfgStatus.ledStatusCode}`, cls: "" };
+        setCfgBadge(cfgLedBadge, `LED: ${info.text}`, info.cls);
+        setCfgBadge(cfgScaleLBadge, `Scale L: ${(f & CAL_FLAG_L_SCALE) ? "OK" : "fehlt"}`, (f & CAL_FLAG_L_SCALE) ? "ok" : "warn");
+        setCfgBadge(cfgScaleRBadge, `Scale R: ${(f & CAL_FLAG_R_SCALE) ? "OK" : "fehlt"}`, (f & CAL_FLAG_R_SCALE) ? "ok" : "warn");
+        setCfgBadge(cfgOffsetLBadge, `Offset L: ${(f & CAL_FLAG_L_OFFSET) ? "OK" : "nötig"}`, (f & CAL_FLAG_L_OFFSET) ? "ok" : ((f & CAL_FLAG_L_CONNECTED) ? "warn" : ""));
+        setCfgBadge(cfgOffsetRBadge, `Offset R: ${(f & CAL_FLAG_R_OFFSET) ? "OK" : "nötig"}`, (f & CAL_FLAG_R_OFFSET) ? "ok" : ((f & CAL_FLAG_R_CONNECTED) ? "warn" : ""));
+        setCfgBadge(cfgCrankBadge, `Kurbel: ${(f & CAL_FLAG_CRANK) ? "OK" : "fehlt"}`, (f & CAL_FLAG_CRANK) ? "ok" : "err");
+        cfgFallbackBadge.style.display = (f & CAL_FLAG_PARTIAL) ? "inline-block" : "none";
+        cfgFallbackBadge.className = "cfg-badge warn";
+
+        const raw = side === "left" ? latestCfgStatus.rawLeft : latestCfgStatus.rawRight;
+        const offset = side === "left" ? latestCfgStatus.offsetLeft : latestCfgStatus.offsetRight;
+        const raw0 = wizRaw0[side];
+        const dRaw = raw0 !== null ? raw - raw0 : null;
+        const scaleVal = parseFloat(side === "left" ? cfgScaleLInput.value : cfgScaleRInput.value);
+        const forceStr = (dRaw !== null && Number.isFinite(scaleVal) && scaleVal !== 0)
+          ? (dRaw * scaleVal).toFixed(1)
+          : "--";
+        const capInfo = capturing ? ` | Erfasse ${wizCapture.samples.length}/${WIZ_SAMPLE_COUNT}...` : "";
+        wizLiveBox.textContent = `Raw: ${raw} | Offset: ${offset} | ΔRaw: ${dRaw === null ? "--" : dRaw.toFixed(0)} | Vorschau: ${forceStr} N${capInfo}`;
+      } else {
+        setCfgBadge(cfgLedBadge, "LED: --", "");
+        setCfgBadge(cfgScaleLBadge, "Scale L: --", "");
+        setCfgBadge(cfgScaleRBadge, "Scale R: --", "");
+        setCfgBadge(cfgOffsetLBadge, "Offset L: --", "");
+        setCfgBadge(cfgOffsetRBadge, "Offset R: --", "");
+        setCfgBadge(cfgCrankBadge, "Kurbel: --", "");
+        cfgFallbackBadge.style.display = "none";
+        wizLiveBox.textContent = "Raw: -- | Offset: -- | ΔRaw: -- | Vorschau: -- N";
+      }
     }
 
     function resetCadence() {
@@ -908,7 +1228,10 @@
         el("subRevs").textContent = `Revs: ${latest.crankRevolutions}`;
       } else {
         el("valPower").textContent = `${latest.instantaneousPower} W`;
-        el("subPower").textContent = `Flags: 0x${latest.flags.toString(16)}`;
+        const needsOffset = (latest.flags & 0x1000) !== 0;
+        el("subPower").textContent = needsOffset
+          ? `Flags: 0x${latest.flags.toString(16)} (Nullen empfohlen)`
+          : `Flags: 0x${latest.flags.toString(16)}`;
         el("valCadence").textContent = `${latestRpm.toFixed(1)} RPM`;
         el("subCadence").textContent = "Aus Crank-Events";
         el("valForce").textContent = latest.pedalPowerBalance === null ? "-- %" : `${latest.pedalPowerBalance.toFixed(1)} %`;
@@ -986,6 +1309,128 @@
       }
     }
 
+    function decodeConfigPacket(dv) {
+      if (dv.byteLength < 16 || dv.getUint8(0) !== CONFIG_PROTO_VERSION) {
+        return null;
+      }
+      return {
+        version: dv.getUint8(0),
+        validMask: dv.getUint8(1),
+        scaleLeft: dv.getFloat32(4, true),
+        scaleRight: dv.getFloat32(8, true),
+        crankLengthMm: dv.getFloat32(12, true),
+      };
+    }
+
+    function applyConfigToInputs(cfg) {
+      lastCfgValidMask = cfg.validMask;
+      cfgScaleLInput.value = (cfg.validMask & CAL_VALID_SCALE_L) ? String(cfg.scaleLeft) : "";
+      cfgScaleRInput.value = (cfg.validMask & CAL_VALID_SCALE_R) ? String(cfg.scaleRight) : "";
+      cfgCrankInput.value = (cfg.validMask & CAL_VALID_CRANK) ? String(cfg.crankLengthMm) : "";
+    }
+
+    async function readFlashConfig() {
+      if (!configChar) return;
+      try {
+        const dv = await configChar.readValue();
+        const cfg = decodeConfigPacket(dv);
+        if (!cfg) {
+          addLog("Config-Paket ungültig oder unbekannte Version.");
+          return;
+        }
+        applyConfigToInputs(cfg);
+        addLog(`Flash-Config geladen (Mask: 0x${cfg.validMask.toString(16)}).`);
+      } catch (err) {
+        addLog(`Flash-Config lesen fehlgeschlagen: ${err.message}`);
+      }
+    }
+
+    async function writeFlashConfig(validMask, clearMask, scaleLeft, scaleRight, crankLengthMm) {
+      if (!configChar) return;
+      const buf = new ArrayBuffer(16);
+      const dv = new DataView(buf);
+      dv.setUint8(0, CONFIG_PROTO_VERSION);
+      dv.setUint8(1, validMask);
+      dv.setUint8(2, clearMask);
+      dv.setUint8(3, 0);
+      dv.setFloat32(4, (validMask & CAL_VALID_SCALE_L) ? scaleLeft : 0, true);
+      dv.setFloat32(8, (validMask & CAL_VALID_SCALE_R) ? scaleRight : 0, true);
+      dv.setFloat32(12, (validMask & CAL_VALID_CRANK) ? crankLengthMm : 0, true);
+
+      try {
+        if (typeof configChar.writeValueWithResponse === "function") {
+          await configChar.writeValueWithResponse(buf);
+        } else {
+          await configChar.writeValue(buf);
+        }
+        addLog(`Flash-Config geschrieben (set=0x${validMask.toString(16)}, clear=0x${clearMask.toString(16)}).`);
+        setTimeout(() => readFlashConfig(), 250);
+      } catch (err) {
+        addLog(`Flash-Config speichern fehlgeschlagen: ${err.message}`);
+      }
+    }
+
+    function handleConfigStatusNotification(event) {
+      const dv = event.target.value;
+      if (dv.byteLength < 20) return;
+      latestCfgStatus = {
+        rawLeft: dv.getInt32(0, true),
+        rawRight: dv.getInt32(4, true),
+        offsetLeft: dv.getInt32(8, true),
+        offsetRight: dv.getInt32(12, true),
+        statusFlags: dv.getUint8(16),
+        ledStatusCode: dv.getUint8(17),
+      };
+
+      if (wizCapture !== null) {
+        const raw = wizCapture.side === "left" ? latestCfgStatus.rawLeft : latestCfgStatus.rawRight;
+        if (raw !== 0 && raw !== -1) {
+          wizCapture.samples.push(raw);
+          if (wizCapture.samples.length >= WIZ_SAMPLE_COUNT) {
+            const avg = wizCapture.samples.reduce((a, b) => a + b, 0) / wizCapture.samples.length;
+            const { phase, side, massKg } = wizCapture;
+            wizCapture = null;
+            if (phase === "zero") {
+              wizRaw0[side] = avg;
+              wizCalculatedScale[side] = null;
+              addLog(`Nullwert (${side === "left" ? "Links" : "Rechts"}) erfasst: ${avg.toFixed(1)}`);
+            } else {
+              const delta = avg - wizRaw0[side];
+              if (Math.abs(delta) <= 100) {
+                addLog(`Scale-Berechnung abgebrochen: ΔRaw zu klein (${delta.toFixed(1)}).`);
+              } else {
+                const forceN = massKg * GRAVITY_M_S2;
+                const scale = forceN / delta;
+                wizCalculatedScale[side] = scale;
+                const inputNode = side === "left" ? cfgScaleLInput : cfgScaleRInput;
+                inputNode.value = scale.toPrecision(7);
+                addLog(`Scale (${side === "left" ? "Links" : "Rechts"}) berechnet: ${scale.toPrecision(7)} N/count (ΔRaw=${delta.toFixed(1)}, F=${forceN.toFixed(2)} N).`);
+              }
+            }
+          }
+        }
+      }
+
+      updateConfigUI();
+    }
+
+    async function subscribeConfigService(server) {
+      try {
+        const svc = await server.getPrimaryService(CONFIG_SERVICE_UUID);
+        configChar = await svc.getCharacteristic(CONFIG_CHAR_UUID);
+        configStatusChar = await svc.getCharacteristic(CONFIG_STATUS_CHAR_UUID);
+        configStatusChar.addEventListener("characteristicvaluechanged", handleConfigStatusNotification);
+        await configStatusChar.startNotifications();
+        await readFlashConfig();
+        const stDv = await configStatusChar.readValue();
+        handleConfigStatusNotification({ target: { value: stDv } });
+      } catch (_) {
+        configChar = null;
+        configStatusChar = null;
+        latestCfgStatus = null;
+      }
+    }
+
     async function subscribeControlPoint(server) {
       try {
         const cps = await server.getPrimaryService(CYCLING_POWER_SERVICE_UUID);
@@ -1014,6 +1459,7 @@
 
       await subscribeControlPoint(server);
       await subscribeBattery(server);
+      await subscribeConfigService(server);
 
       isConnected = true;
       setConnectionStatus("connected", "Verbunden");
@@ -1057,6 +1503,10 @@
       activeChar = null;
       controlPointChar = null;
       batteryChar = null;
+      configChar = null;
+      configStatusChar = null;
+      latestCfgStatus = null;
+      wizCapture = null;
       clearZeroCalTimer();
       zeroCalPending = false;
       resetCadence();
@@ -1097,7 +1547,7 @@
             { services: [CYCLING_POWER_SERVICE_UUID] },
             { namePrefix: "BikePowermeter" },
           ],
-          optionalServices: [CYCLING_POWER_SERVICE_UUID, DEBUG_SERVICE_UUID, BATTERY_SERVICE_UUID],
+          optionalServices: [CYCLING_POWER_SERVICE_UUID, DEBUG_SERVICE_UUID, BATTERY_SERVICE_UUID, CONFIG_SERVICE_UUID],
         });
         device.addEventListener("gattserverdisconnected", onDisconnected);
         await connectToDevice(device);
@@ -1218,6 +1668,143 @@
         zeroCalPending = false;
         updateControlUI();
         addLog(`Nullpunkt-Kalibrierung Fehler: ${err.message}`);
+      }
+    });
+
+    cfgReadBtn.addEventListener("click", readFlashConfig);
+
+    cfgSaveBtn.addEventListener("click", () => {
+      let validMask = 0;
+      let clearMask = 0;
+      let scaleL = 0;
+      let scaleR = 0;
+      let crankMm = 0;
+
+      const sLStr = cfgScaleLInput.value.trim();
+      if (sLStr !== "") {
+        scaleL = parseFloat(sLStr);
+        if (!Number.isFinite(scaleL) || scaleL === 0 || Math.abs(scaleL) >= 10) {
+          addLog("Ungültiger Scale-Wert (Links).");
+          return;
+        }
+        validMask |= CAL_VALID_SCALE_L;
+      } else if (lastCfgValidMask & CAL_VALID_SCALE_L) {
+        clearMask |= CAL_VALID_SCALE_L;
+      }
+
+      const sRStr = cfgScaleRInput.value.trim();
+      if (sRStr !== "") {
+        scaleR = parseFloat(sRStr);
+        if (!Number.isFinite(scaleR) || scaleR === 0 || Math.abs(scaleR) >= 10) {
+          addLog("Ungültiger Scale-Wert (Rechts).");
+          return;
+        }
+        validMask |= CAL_VALID_SCALE_R;
+      } else if (lastCfgValidMask & CAL_VALID_SCALE_R) {
+        clearMask |= CAL_VALID_SCALE_R;
+      }
+
+      const crankStr = cfgCrankInput.value.trim();
+      if (crankStr !== "") {
+        crankMm = parseFloat(crankStr);
+        if (!Number.isFinite(crankMm) || crankMm < 100 || crankMm > 250) {
+          addLog("Ungültige Kurbellänge (erlaubt: 100–250 mm).");
+          return;
+        }
+        validMask |= CAL_VALID_CRANK;
+      } else if (lastCfgValidMask & CAL_VALID_CRANK) {
+        clearMask |= CAL_VALID_CRANK;
+      }
+
+      writeFlashConfig(validMask, clearMask, scaleL, scaleR, crankMm);
+    });
+
+    wizSideSelect.addEventListener("change", updateConfigUI);
+
+    wizZeroBtn.addEventListener("click", () => {
+      if (!configStatusChar || wizCapture !== null) return;
+      const side = wizSideSelect.value;
+      wizCapture = { phase: "zero", side, samples: [], massKg: 0 };
+      addLog(`Starte Nullwert-Erfassung (${side === "left" ? "Links" : "Rechts"}, ${WIZ_SAMPLE_COUNT} Samples)...`);
+      updateConfigUI();
+    });
+
+    wizLoadBtn.addEventListener("click", () => {
+      if (!configStatusChar || wizCapture !== null) return;
+      const side = wizSideSelect.value;
+      if (wizRaw0[side] === null) return;
+      const massKg = parseFloat(wizMassInput.value);
+      if (!Number.isFinite(massKg) || massKg <= 0) {
+        addLog("Bitte ein gültiges Referenzgewicht [kg] eingeben.");
+        return;
+      }
+      wizCapture = { phase: "load", side, samples: [], massKg };
+      addLog(`Starte Last-Erfassung (${side === "left" ? "Links" : "Rechts"}, ${massKg} kg, ${WIZ_SAMPLE_COUNT} Samples)...`);
+      updateConfigUI();
+    });
+
+    wizSaveSideBtn.addEventListener("click", () => {
+      if (!configChar) return;
+      const side = wizSideSelect.value;
+      const scale = wizCalculatedScale[side];
+      if (scale === null || !Number.isFinite(scale) || scale === 0) return;
+      const bit = side === "left" ? CAL_VALID_SCALE_L : CAL_VALID_SCALE_R;
+      writeFlashConfig(bit, 0, side === "left" ? scale : 0, side === "right" ? scale : 0, 0);
+    });
+
+    cfgExportBtn.addEventListener("click", () => {
+      let validMask = 0;
+      const scaleLeft = parseFloat(cfgScaleLInput.value);
+      const scaleRight = parseFloat(cfgScaleRInput.value);
+      const crankLengthMm = parseFloat(cfgCrankInput.value);
+      if (Number.isFinite(scaleLeft) && scaleLeft !== 0) validMask |= CAL_VALID_SCALE_L;
+      if (Number.isFinite(scaleRight) && scaleRight !== 0) validMask |= CAL_VALID_SCALE_R;
+      if (Number.isFinite(crankLengthMm) && crankLengthMm >= 100 && crankLengthMm <= 250) validMask |= CAL_VALID_CRANK;
+
+      const payload = {
+        version: CONFIG_PROTO_VERSION,
+        validMask,
+        scaleLeft: (validMask & CAL_VALID_SCALE_L) ? scaleLeft : null,
+        scaleRight: (validMask & CAL_VALID_SCALE_R) ? scaleRight : null,
+        crankLengthMm: (validMask & CAL_VALID_CRANK) ? crankLengthMm : null,
+        exportedAt: new Date().toISOString(),
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "powermeter-calibration.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      addLog("Kalibrierung als powermeter-calibration.json exportiert.");
+    });
+
+    cfgImportBtn.addEventListener("click", () => {
+      cfgImportFile.value = "";
+      cfgImportFile.click();
+    });
+
+    cfgImportFile.addEventListener("change", async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const mask = Number.isInteger(data.validMask) ? data.validMask : 0;
+        if ((mask & CAL_VALID_SCALE_L) && Number.isFinite(data.scaleLeft)) {
+          cfgScaleLInput.value = String(data.scaleLeft);
+        }
+        if ((mask & CAL_VALID_SCALE_R) && Number.isFinite(data.scaleRight)) {
+          cfgScaleRInput.value = String(data.scaleRight);
+        }
+        if ((mask & CAL_VALID_CRANK) && Number.isFinite(data.crankLengthMm)) {
+          cfgCrankInput.value = String(data.crankLengthMm);
+        }
+        addLog(`Backup geladen (${file.name}). Mit "Im Flash speichern" übernehmen.`);
+      } catch (err) {
+        addLog(`JSON-Import fehlgeschlagen: ${err.message}`);
       }
     });
 
