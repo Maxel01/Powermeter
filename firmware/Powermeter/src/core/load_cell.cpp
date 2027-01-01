@@ -26,13 +26,14 @@ LoadCell::LoadCell(uint8_t pinDt, uint8_t pinSck, uint8_t isrIndex)
       _forceInitialized(false),
       _spikePending(false),
       _interruptAttached(false),
-      _scale(-0.001024f),
-      _offset(-390694),
+      _scale(0.0f),
+      _offset(INVALID_OFFSET),
       _lastRaw(0),
       _fPrev(0.0f),
       _fNext(0.0f),
       _tPrev(0),
       _tNext(0),
+      _lastRawMs(0),
       _lastSampleMs(0),
       _samplePending(false) {
     if (isrIndex < 2) {
@@ -75,6 +76,7 @@ void LoadCell::enable() {
 
     _tPrev = millis();
     _tNext = millis();
+    _lastRawMs = _tNext;
     _forceInitialized = false;
     _spikePending = false;
     _samplePending = false;
@@ -99,7 +101,7 @@ void LoadCell::onDataReady() {
 }
 
 bool LoadCell::update(uint32_t now) {
-    if (now - _tNext > 500) {
+    if (now - _lastRawMs > 500) {
         if (_connected) {
             DEBUG_PRINT("[LoadCell ");
             DEBUG_PRINT(_isrIndex);
@@ -137,13 +139,23 @@ bool LoadCell::update(uint32_t now) {
         return false;
     }
 
+    _lastRaw = raw;
+    _connected = true;
+    _lastRawMs = sampleTime;
+
+    if (!isCalibrated()) {
+        resetForceFilter();
+        return true;
+    }
+
     float force = (float)(raw - _offset) * _scale;
     if (!isfinite(force) || fabsf(force) > 2500.0f) {
         DEBUG_PRINT("[LoadCell ");
         DEBUG_PRINT(_isrIndex);
         DEBUG_PRINT("] Rejected out-of-range force [N]: ");
         DEBUG_PRINTLN(force, 1);
-        return false;
+        resetForceFilter();
+        return true;
     }
 
     // Reject isolated single-sample HX711 read glitches while allowing real sustained steps.
@@ -163,9 +175,6 @@ bool LoadCell::update(uint32_t now) {
         _spikePending = false;
     }
 
-    _lastRaw = raw;
-    _connected = true;
-
     if (!_forceInitialized) {
         _fPrev = force;
         _fNext = force;
@@ -184,7 +193,7 @@ bool LoadCell::update(uint32_t now) {
 }
 
 float LoadCell::getForceAtTime(uint32_t now, float loopDtMs) const {
-    if (!_forceInitialized) {
+    if (!_connected || !isCalibrated() || !_forceInitialized) {
         return 0.0f;
     }
 
@@ -208,6 +217,39 @@ float LoadCell::getForceAtTime(uint32_t now, float loopDtMs) const {
 
     float slope = (_fNext - _fPrev) / (float)dt;
     return _fPrev + slope * (tMid - (float)_tPrev);
+}
+
+void LoadCell::setScale(float scale) {
+    _scale = (isfinite(scale) && scale != 0.0f) ? scale : 0.0f;
+    resetForceFilter();
+}
+
+void LoadCell::clearScale() {
+    _scale = 0.0f;
+    resetForceFilter();
+}
+
+void LoadCell::setOffset(long offset) {
+    _offset = offset;
+}
+
+void LoadCell::clearOffset() {
+    _offset = INVALID_OFFSET;
+    resetForceFilter();
+}
+
+bool LoadCell::restoreRetainedOffset() {
+    long retainedOffset = 0;
+    if (getRetainedZeroOffset(_isrIndex, retainedOffset)) {
+        setOffset(retainedOffset);
+        DEBUG_PRINT("[ZeroCal] Restored retained offset Ch ");
+        DEBUG_PRINT(_isrIndex);
+        DEBUG_PRINT(": ");
+        DEBUG_PRINTLN(retainedOffset);
+        return true;
+    }
+    clearOffset();
+    return false;
 }
 
 void LoadCell::resetForceFilter() {

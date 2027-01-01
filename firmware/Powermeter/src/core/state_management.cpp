@@ -1,4 +1,6 @@
 #include "state_management.h"
+#include "../calibration/calibration.h"
+#include "../ble/config_ble.h"
 #include "../hal/board_config.h"
 #include "../hal/power_manager.h"
 #include "../debug/debug_serial.h"
@@ -26,7 +28,7 @@ uint32_t sleepSumMs = 0;
 
 void loopState() {
     uint32_t now = millis();
-    updateStatusLed(state, !hx711Connected, now);
+    updateStatusLed(state, getLedStatusCode(), now);
 
     if(state == PMState::Advertising) {
         BLEDevice central = BLE.central();
@@ -57,10 +59,13 @@ void loopState() {
             }
 
             pollZeroCalibration(now);
+            pollConfigBle();
 
             lastBleMs = now;
             int16_t blePowerW = (int16_t)constrain((long)roundf(powerFiltered), 0L, 32767L);
             updateCyclingPowerMeasurementCharacteristic(blePowerW, crankRevolutions, lastCrankTimestamp, pedalBalanceAvailable, pedalBalanceHalfPercent, needsOffsetCompensation);
+            updateConfigStatusBle();
+            updateScaleCalBle();
 
             static unsigned long lastBatteryMs = 0;
             if (now - lastBatteryMs >= BATTERY_INTERVAL_MS) {
@@ -144,6 +149,9 @@ void enterAdvertising() {
 void enterMeasuring() {
     imu.disableWakeOnMotion();
     enablePowerMeasurement();
+    syncConfigBleCharacteristic();
+    updateConfigStatusBle();
+    updateScaleCalBle(true);
     lastBleMs = millis();
     changeState(PMState::Measuring);
 }

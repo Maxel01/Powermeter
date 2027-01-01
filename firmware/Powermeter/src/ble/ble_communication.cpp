@@ -1,4 +1,5 @@
 #include "ble_communication.h"
+#include "config_ble.h"
 #include "../debug/debug_ble.h"
 #include "../debug/debug_serial.h"
 
@@ -12,7 +13,11 @@ BLECharacteristic sensorLocationCharacteristic("2A5D", BLERead, 1);
 BLEService batteryService("180F"); // Battery Service
 BLEUnsignedCharCharacteristic batteryLevelCharacteristic("2A19", BLERead | BLENotify);
 
-static bool bleInitialized = false;
+static bool bleInitialized     = false;
+static bool bleFeaturesSynced  = false;
+static bool lastBleDualSided   = false;
+static bool lastBleLeftActive  = false;
+static bool lastBleRightActive = false;
 
 void enableBLEAdvertising() {
     if (!bleInitialized) {
@@ -48,17 +53,25 @@ void enableBLEAdvertising() {
         sensorLocationCharacteristic.writeValue((uint8_t)SensorLocation::LeftCrank);
         batteryLevelCharacteristic.writeValue((uint8_t)100);
 
+        enableConfigBLEAdvertising();
         enableDebugBLEAdvertising();
 
         bleInitialized = true;
     }
 
+    bleFeaturesSynced = false;
     BLE.advertise();
     DEBUG_PRINTLN("Advertising as BikePowermeter-Test");
 }
 
 void updateBleSensorFeatures(bool dualSided, bool leftConnected, bool rightConnected) {
     if (!bleInitialized) return;
+    if (bleFeaturesSynced &&
+        dualSided == lastBleDualSided &&
+        leftConnected == lastBleLeftActive &&
+        rightConnected == lastBleRightActive) {
+        return;
+    }
 
     uint32_t featureMask = BleCpsFeature::CrankRevolutionDataSupported |
                            BleCpsFeature::OffsetCompensationIndicatorSupported |
@@ -79,6 +92,11 @@ void updateBleSensorFeatures(bool dualSided, bool leftConnected, bool rightConne
     memcpy(featureBytes, &featureMask, sizeof(featureBytes));
     cyclingPowerFeatureCharacteristic.writeValue(featureBytes, sizeof(featureBytes));
     sensorLocationCharacteristic.writeValue((uint8_t)location);
+
+    bleFeaturesSynced  = true;
+    lastBleDualSided   = dualSided;
+    lastBleLeftActive  = leftConnected;
+    lastBleRightActive = rightConnected;
 }
 
 void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRevolutions, uint16_t lastCrankTimestamp, bool hasBalance, uint8_t pedalBalanceHalfPercent, bool needsOffsetCompensation) {

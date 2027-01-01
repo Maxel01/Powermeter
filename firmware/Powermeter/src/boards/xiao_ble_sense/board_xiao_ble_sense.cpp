@@ -37,9 +37,9 @@ void initBoard() {
 }
 
 void setBoardLed(BoardLedColor color) {
-    digitalWrite(LEDR, color == BoardLedColor::Red ? LOW : HIGH);
-    digitalWrite(LEDG, color == BoardLedColor::Green ? LOW : HIGH);
-    digitalWrite(LEDB, color == BoardLedColor::Blue ? LOW : HIGH);
+    digitalWrite(LEDR, (color == BoardLedColor::Red || color == BoardLedColor::Yellow) ? LOW : HIGH);
+    digitalWrite(LEDG, (color == BoardLedColor::Green || color == BoardLedColor::Yellow) ? LOW : HIGH);
+    digitalWrite(LEDB, (color == BoardLedColor::Blue) ? LOW : HIGH);
 }
 
 

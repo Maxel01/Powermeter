@@ -1,5 +1,7 @@
 #pragma once
 #include <Arduino.h>
+#include <limits.h>
+#include <math.h>
 #include "HX711.h"
 
 class LoadCell {
@@ -19,14 +21,21 @@ public:
     uint32_t getTPrev() const { return _tPrev; }
     uint32_t getTNext() const { return _tNext; }
 
-    void setScale(float scale) { _scale = scale; }
+    void setScale(float scale);
+    void clearScale();
     float getScale() const { return _scale; }
-    void setOffset(long offset) { _offset = offset; }
+    bool hasValidScale() const { return isfinite(_scale) && _scale != 0.0f; }
+    void setOffset(long offset);
+    void clearOffset();
+    bool restoreRetainedOffset();
     long getOffset() const { return _offset; }
+    bool hasValidOffset() const { return _offset != INVALID_OFFSET; }
+    bool isCalibrated() const { return hasValidScale() && hasValidOffset(); }
     long getLastRaw() const { return _lastRaw; }
     void resetForceFilter();
 
-    static constexpr float MAX_SINGLE_STEP_N = 450.0f;
+    static constexpr long INVALID_OFFSET      = LONG_MIN;
+    static constexpr float MAX_SINGLE_STEP_N  = 450.0f;
 
     // Interrupt service callback
     void onDataReady();
@@ -50,6 +59,7 @@ private:
     float _fNext;
     uint32_t _tPrev;
     uint32_t _tNext;
+    uint32_t _lastRawMs;
 
     volatile uint32_t _lastSampleMs;
     volatile bool _samplePending;
