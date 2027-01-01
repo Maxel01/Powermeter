@@ -39,6 +39,7 @@ bool hasValidCrankLength();
 bool isLeftChannelActive();
 bool isRightChannelActive();
 bool isDualSidedActive();
+bool isCalibrationActive();
 bool isMissingCalibrationConfig();
 bool isPartialCalibrationFallback();
 uint8_t getCalibrationStatusFlags();

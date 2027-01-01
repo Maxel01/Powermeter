@@ -121,6 +121,10 @@ bool isDualSidedActive() {
     return isLeftChannelActive() && isRightChannelActive();
 }
 
+bool isCalibrationActive() {
+    return zeroCalibrator.isActive() || scaleCalibrator.isActive();
+}
+
 bool isMissingCalibrationConfig() {
     if (!hasValidCrankLength()) {
         return true;

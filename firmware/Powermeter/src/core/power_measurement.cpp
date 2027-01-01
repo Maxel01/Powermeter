@@ -113,7 +113,9 @@ void step(uint32_t now) {
     bool rightUpdated = rightLoadCell.update(now);
 
     checkSensorConnectivity();
+    const bool calActiveBefore = isCalibrationActive();
     updateCalibration(now, omega, leftUpdated, rightUpdated);
+    const bool calActiveAfter = isCalibrationActive();
 
     bool revCompleted = cadenceTracker.update(omega, accAngle, LOOP_DT_S);
 
@@ -215,6 +217,8 @@ void step(uint32_t now) {
     );
 
     updateDebugRawCharacteristic(
+        calActiveBefore || calActiveAfter,
+        calActiveBefore && !calActiveAfter,
         leftUpdated, leftLoadCell.getLastRaw(),
         rightUpdated, rightLoadCell.getLastRaw(),
         omega,

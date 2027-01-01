@@ -14,7 +14,7 @@ static constexpr size_t DEBUG_SAMPLE_SIZE = 48;
 static constexpr size_t DEBUG_BATCH_SIZE = DEBUG_BLE_BATCH_SIZE;
 static constexpr size_t DEBUG_PACKET_SIZE = DEBUG_SAMPLE_SIZE * DEBUG_BATCH_SIZE;
 static constexpr size_t DEBUG_RAW_SAMPLE_SIZE = 20;
-static constexpr size_t DEBUG_RAW_BATCH_SIZE  = 4;
+static constexpr size_t DEBUG_RAW_BATCH_SIZE  = 10;
 static constexpr size_t DEBUG_RAW_PACKET_SIZE = DEBUG_RAW_SAMPLE_SIZE * DEBUG_RAW_BATCH_SIZE;
 static constexpr int DEBUG_MIN_STEPS_BY_RATE =
     (DEBUG_LOOP_HZ + DEBUG_BLE_MAX_NOTIFY_HZ - 1) / DEBUG_BLE_MAX_NOTIFY_HZ;
@@ -29,6 +29,8 @@ static_assert(DEBUG_BLE_BATCH_SIZE >= 1 && DEBUG_BLE_BATCH_SIZE <= 4,
               "DEBUG_BLE_BATCH_SIZE must be between 1 and 4 (4 * 48 B = 192 B fits within nRF52840 BLE ATT MTU)");
 static_assert(DEBUG_BLE_MAX_NOTIFY_HZ >= 1 && DEBUG_BLE_MAX_NOTIFY_HZ <= DEBUG_LOOP_HZ,
               "DEBUG_BLE_MAX_NOTIFY_HZ must be between 1 and 100 Hz");
+static_assert(DEBUG_RAW_PACKET_SIZE <= 240,
+              "DEBUG_RAW_PACKET_SIZE must fit within nRF52840 BLE ATT MTU");
 
 BLEService debugService(UUID_DEBUG_SERVICE);
 BLECharacteristic debugCharacteristic(UUID_DEBUG_CHARACTERISTIC, BLENotify, DEBUG_PACKET_SIZE);
@@ -111,6 +113,8 @@ void updateDebugCharacteristic(
 }
 
 void updateDebugRawCharacteristic(
+    bool captureSample,
+    bool flushNow,
     bool leftUpdated, long rawLeft,
     bool rightUpdated, long rawRight,
     float omega,
@@ -121,24 +125,30 @@ void updateDebugRawCharacteristic(
         return;
     }
 
-    if (!leftUpdated && !rightUpdated) {
+    if (!captureSample) {
+        if (flushNow && rawBatchCount > 0) {
+            debugRawCharacteristic.writeValue(rawBatchBuf, rawBatchCount * DEBUG_RAW_SAMPLE_SIZE);
+        }
+        rawBatchCount = 0;
         return;
     }
 
-    uint8_t* dst = &rawBatchBuf[rawBatchCount * DEBUG_RAW_SAMPLE_SIZE];
-    const int32_t rL   = static_cast<int32_t>(rawLeft);
-    const int32_t rR   = static_cast<int32_t>(rawRight);
-    const uint8_t mask = (leftUpdated ? 0x01U : 0x00U) | (rightUpdated ? 0x02U : 0x00U);
+    if (leftUpdated || rightUpdated) {
+        uint8_t* dst = &rawBatchBuf[rawBatchCount * DEBUG_RAW_SAMPLE_SIZE];
+        const int32_t rL   = static_cast<int32_t>(rawLeft);
+        const int32_t rR   = static_cast<int32_t>(rawRight);
+        const uint8_t mask = (leftUpdated ? 0x01U : 0x00U) | (rightUpdated ? 0x02U : 0x00U);
 
-    memset(dst, 0, DEBUG_RAW_SAMPLE_SIZE);
-    memcpy(&dst[0],  &rL,          4);
-    memcpy(&dst[4],  &rR,          4);
-    memcpy(&dst[8],  &omega,       4);
-    memcpy(&dst[12], &timestampMs, 4);
-    dst[16] = mask;
-    rawBatchCount++;
+        memset(dst, 0, DEBUG_RAW_SAMPLE_SIZE);
+        memcpy(&dst[0],  &rL,          4);
+        memcpy(&dst[4],  &rR,          4);
+        memcpy(&dst[8],  &omega,       4);
+        memcpy(&dst[12], &timestampMs, 4);
+        dst[16] = mask;
+        rawBatchCount++;
+    }
 
-    if (rawBatchCount >= DEBUG_RAW_BATCH_SIZE) {
+    if (rawBatchCount >= DEBUG_RAW_BATCH_SIZE || (flushNow && rawBatchCount > 0)) {
         debugRawCharacteristic.writeValue(rawBatchBuf, rawBatchCount * DEBUG_RAW_SAMPLE_SIZE);
         rawBatchCount = 0;
     }
