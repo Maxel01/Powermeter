@@ -61,7 +61,7 @@ void loopState() {
             pollZeroCalibration(now);
             pollConfigBle();
 
-            lastBleMs = now;
+            lastBleMs = millis();
             int16_t blePowerW = (int16_t)constrain((long)roundf(powerFiltered), 0L, 32767L);
             updateCyclingPowerMeasurementCharacteristic(blePowerW, crankRevolutions, lastCrankTimestamp, pedalBalanceAvailable, pedalBalanceHalfPercent, needsOffsetCompensation);
             updateConfigStatusBle();
@@ -125,6 +125,10 @@ void changeState(PMState newState) {
 
 void enterSleep() {
     disableBLEAdvertising();
+    if (hasPendingCalibrationSave()) {
+        delay(50);
+        commitCalibrationConfigToFlash();
+    }
     disablePowerMeasurement();
 
     imu.enableWakeOnMotion();
@@ -139,6 +143,11 @@ void enterSleep() {
 }
 
 void enterAdvertising() {
+    if (hasPendingCalibrationSave()) {
+        BLE.stopAdvertise();
+        delay(50);
+        commitCalibrationConfigToFlash();
+    }
     enableBLEAdvertising();
     disablePowerMeasurement();
     imu.disableWakeOnMotion();
@@ -153,6 +162,10 @@ void enterMeasuring() {
     updateConfigStatusBle(true);
     updateScaleCalBle(true);
     lastBleMs = millis();
+#if DEBUG_VIA_SERIAL
+    loopCounter = 0;
+    sleepSumMs = 0;
+#endif
     changeState(PMState::Measuring);
 }
 

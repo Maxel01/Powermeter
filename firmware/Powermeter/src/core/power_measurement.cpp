@@ -81,7 +81,11 @@ void disablePowerMeasurement() {
 
 bool loopPowerMeasurement(uint32_t now) {
     if (now - lastLoopMs >= LOOP_DT_MS) {
-        lastLoopMs += LOOP_DT_MS;
+        if (now - lastLoopMs > 5UL * LOOP_DT_MS) {
+            lastLoopMs = now;
+        } else {
+            lastLoopMs += LOOP_DT_MS;
+        }
         step(now);
         return true;
     }

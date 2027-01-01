@@ -20,4 +20,6 @@ bool isValidCrankLengthMm(float crankLengthMm);
 
 void initCalibrationStorage();
 const CalibrationConfig& getCalibrationConfig();
-bool saveCalibrationConfig(const CalibrationConfig& patch, uint8_t clearMask = 0);
+bool stageCalibrationConfig(const CalibrationConfig& patch, uint8_t clearMask, bool& changedOut);
+bool hasPendingCalibrationSave();
+bool commitCalibrationConfigToFlash();

@@ -73,7 +73,8 @@ void refreshCalibrationState() {
 }
 
 bool applyAndSaveCalibrationConfig(const CalibrationConfig& patch, uint8_t clearMask) {
-    if (!saveCalibrationConfig(patch, clearMask)) {
+    bool changed = false;
+    if (!stageCalibrationConfig(patch, clearMask, changed)) {
         return false;
     }
     applyCalibrationConfigToRuntime();

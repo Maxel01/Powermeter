@@ -29,6 +29,7 @@ static_assert(sizeof(FlashCalibrationRecord) % 4 == 0,
               "FlashCalibrationRecord must be 4-byte aligned in size");
 
 CalibrationConfig s_config = {0, 0.0f, 0.0f, 0.0f};
+bool s_flashDirty = false;
 
 uint32_t computeCrc32(const uint8_t* data, size_t len) {
     uint32_t crc = 0xFFFFFFFFUL;
@@ -126,6 +127,7 @@ bool isValidCrankLengthMm(float crankLengthMm) {
 
 void initCalibrationStorage() {
     s_config = {0, 0.0f, 0.0f, 0.0f};
+    s_flashDirty = false;
 
     mbed::FlashIAP flash;
     if (flash.init() != 0) {
@@ -155,7 +157,8 @@ const CalibrationConfig& getCalibrationConfig() {
     return s_config;
 }
 
-bool saveCalibrationConfig(const CalibrationConfig& patch, uint8_t clearMask) {
+bool stageCalibrationConfig(const CalibrationConfig& patch, uint8_t clearMask, bool& changedOut) {
+    changedOut = false;
     const uint8_t updateMask = patch.validMask & CalValidMask::All;
     const uint8_t wipeMask   = clearMask & CalValidMask::All;
 
@@ -201,8 +204,35 @@ bool saveCalibrationConfig(const CalibrationConfig& patch, uint8_t clearMask) {
         merged.crankLengthMm = patch.crankLengthMm;
     }
 
+    FlashCalibrationRecord curRec;
     FlashCalibrationRecord newRec;
+    buildRecord(s_config, curRec);
     buildRecord(merged, newRec);
+
+    if (memcmp(&curRec, &newRec, sizeof(FlashCalibrationRecord)) == 0 && !s_flashDirty) {
+        DEBUG_PRINTLN("[CalFlash] Config unchanged, skipped flash write.");
+        return true;
+    }
+
+    s_config = merged;
+    s_flashDirty = true;
+    changedOut = true;
+    return true;
+}
+
+bool hasPendingCalibrationSave() {
+    return s_flashDirty;
+}
+
+bool commitCalibrationConfigToFlash() {
+    if (!s_flashDirty) {
+        return true;
+    }
+    // Clear dirty flag up front so a flash failure cannot trigger an infinite disconnect loop
+    s_flashDirty = false;
+
+    FlashCalibrationRecord newRec;
+    buildRecord(s_config, newRec);
 
     mbed::FlashIAP flash;
     if (flash.init() != 0) {
@@ -220,7 +250,6 @@ bool saveCalibrationConfig(const CalibrationConfig& patch, uint8_t clearMask) {
     FlashCalibrationRecord existingRec;
     if (flash.read(&existingRec, BOARD_CAL_FLASH_ADDR, sizeof(existingRec)) == 0 &&
         memcmp(&existingRec, &newRec, sizeof(FlashCalibrationRecord)) == 0) {
-        s_config = merged;
         flash.deinit();
         DEBUG_PRINTLN("[CalFlash] Config unchanged, skipped flash write.");
         return true;
@@ -250,7 +279,6 @@ bool saveCalibrationConfig(const CalibrationConfig& patch, uint8_t clearMask) {
         if (flash.read(&verifyRec, BOARD_CAL_FLASH_ADDR, sizeof(verifyRec)) == 0 &&
             memcmp(&verifyRec, &newRec, sizeof(FlashCalibrationRecord)) == 0) {
             ok = true;
-            s_config = merged;
             DEBUG_PRINT("[CalFlash] Saved config | mask=0x");
             DEBUG_PRINTLN(s_config.validMask, HEX);
         } else {
