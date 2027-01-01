@@ -22,7 +22,6 @@ const char* toString(PMState s) {
 #if DEBUG_VIA_SERIAL
 uint32_t loopCounter = 0;
 uint32_t sleepSumMs = 0;
-uint32_t sleepCount = 0;
 #endif
 
 void loopState() {
@@ -73,8 +72,8 @@ void loopState() {
             DEBUG_PRINT("[BLE] CPS sent | Loop: ");
             DEBUG_PRINT(loopCounter * (1000UL / BLE_INTERVAL_MS));
             DEBUG_PRINT(" Hz | Sleep: ");
-            if (sleepCount > 0) {
-                DEBUG_PRINT(static_cast<float>(sleepSumMs) / static_cast<float>(sleepCount), 1);
+            if (loopCounter > 0) {
+                DEBUG_PRINT(static_cast<float>(sleepSumMs) / static_cast<float>(loopCounter), 1);
             } else {
                 DEBUG_PRINT(0.0f, 1);
             }
@@ -88,7 +87,6 @@ void loopState() {
             DEBUG_PRINTLN(crankRevolutions);
             loopCounter = 0;
             sleepSumMs = 0;
-            sleepCount = 0;
 #endif
         }
 
@@ -104,7 +102,6 @@ void loopState() {
             const uint32_t d = sleepMs - 1;
 #if DEBUG_VIA_SERIAL
             sleepSumMs += d;
-            ++sleepCount;
 #endif
             delay(d);
         }
@@ -147,6 +144,7 @@ void enterAdvertising() {
 void enterMeasuring() {
     imu.disableWakeOnMotion();
     enablePowerMeasurement();
+    lastBleMs = millis();
     changeState(PMState::Measuring);
 }
 
