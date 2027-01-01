@@ -61,7 +61,7 @@ void loopState() {
 
             lastBleMs = now;
             int16_t blePowerW = (int16_t)constrain((long)roundf(powerFiltered), 0L, 32767L);
-            updateCyclingPowerMeasurementCharacteristic(blePowerW, crankRevolutions, lastCrankTimestamp, pedalBalanceAvailable, pedalBalancePercent);
+            updateCyclingPowerMeasurementCharacteristic(blePowerW, crankRevolutions, lastCrankTimestamp, pedalBalanceAvailable, pedalBalanceHalfPercent, needsOffsetCompensation);
 
             static unsigned long lastBatteryMs = 0;
             if (now - lastBatteryMs >= BATTERY_INTERVAL_MS) {

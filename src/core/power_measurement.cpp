@@ -32,8 +32,9 @@ bool hx711Connected         = false;
 bool leftCrankConnected     = false;
 bool rightCrankConnected    = false;
 
-bool pedalBalanceAvailable  = false;
-uint8_t pedalBalancePercent = 50; // 50% Left / 50% Right default
+bool pedalBalanceAvailable      = false;
+uint8_t pedalBalanceHalfPercent = 100; // 50.0% Left / 50.0% Right default (0.5% steps)
+bool needsOffsetCompensation    = false;
 
 // Internal balance accumulators
 static float balanceSumLeft      = 0.0f;
@@ -79,7 +80,8 @@ void enablePowerMeasurement() {
     balanceHasRev = false;
     balanceLastRevMs = 0;
     pedalBalanceAvailable = false;
-    pedalBalancePercent = 50;
+    pedalBalanceHalfPercent = 100;
+    needsOffsetCompensation = false;
 
     imu.enableMeasurement();
     lastOmega = 0.0f;
@@ -169,7 +171,7 @@ void step(uint32_t now) {
             if (balanceHasRev && (now - balanceLastRevMs) <= POWER_COAST_TIMEOUT_MS) {
                 float total = balanceSumLeft + balanceSumRight;
                 if (total > 5.0f) {
-                    pedalBalancePercent = (uint8_t)constrain((int)roundf((balanceSumLeft / total) * 100.0f), 0, 100);
+                    pedalBalanceHalfPercent = (uint8_t)constrain((int)roundf((balanceSumLeft / total) * 200.0f), 0, 200);
                     pedalBalanceAvailable = true;
                 }
             }
@@ -195,8 +197,8 @@ void step(uint32_t now) {
         balanceSumLeft        = 0.0f;
         balanceSumRight       = 0.0f;
         balanceHasRev         = false;
-        pedalBalanceAvailable = false;
-        pedalBalancePercent   = 50;
+        pedalBalanceAvailable   = false;
+        pedalBalanceHalfPercent = 100;
     }
 
     // Export public variables

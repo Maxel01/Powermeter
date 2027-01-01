@@ -36,9 +36,11 @@ void enableBLEAdvertising() {
         batteryService.addCharacteristic(batteryLevelCharacteristic);
         BLE.addService(batteryService);
 
-        // Default feature set: Crank Revolution Data and Offset Compensation supported
+        // Default feature set: Crank Revolution Data, Offset Compensation (+ Indicator), and single-node flag
         uint32_t defaultFeatures = BleCpsFeature::CrankRevolutionDataSupported |
-                                   BleCpsFeature::OffsetCompensationSupported;
+                                   BleCpsFeature::OffsetCompensationIndicatorSupported |
+                                   BleCpsFeature::OffsetCompensationSupported |
+                                   BleCpsFeature::DistributedSystemNotSupported;
         uint8_t featureBytes[4];
         memcpy(featureBytes, &defaultFeatures, sizeof(featureBytes));
         cyclingPowerFeatureCharacteristic.writeValue(featureBytes, sizeof(featureBytes));
@@ -59,7 +61,9 @@ void updateBleSensorFeatures(bool dualSided, bool leftConnected, bool rightConne
     if (!bleInitialized) return;
 
     uint32_t featureMask = BleCpsFeature::CrankRevolutionDataSupported |
-                           BleCpsFeature::OffsetCompensationSupported;
+                           BleCpsFeature::OffsetCompensationIndicatorSupported |
+                           BleCpsFeature::OffsetCompensationSupported |
+                           BleCpsFeature::DistributedSystemNotSupported;
     SensorLocation location = SensorLocation::Other;
 
     if (dualSided) {
@@ -77,8 +81,12 @@ void updateBleSensorFeatures(bool dualSided, bool leftConnected, bool rightConne
     sensorLocationCharacteristic.writeValue((uint8_t)location);
 }
 
-void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRevolutions, uint16_t lastCrankTimestamp, bool hasBalance, uint8_t pedalBalancePercent) {
+void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRevolutions, uint16_t lastCrankTimestamp, bool hasBalance, uint8_t pedalBalanceHalfPercent, bool needsOffsetCompensation) {
     uint16_t flags = BleCpsMeasurementFlags::CrankRevolutionDataPresent;
+
+    if (needsOffsetCompensation) {
+        flags |= BleCpsMeasurementFlags::OffsetCompensationIndicator;
+    }
 
     if (hasBalance) {
         flags |= BleCpsMeasurementFlags::PedalPowerBalancePresent |
@@ -87,8 +95,8 @@ void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRe
         uint8_t buf[9];
         memcpy(&buf[0], &flags, 2);
         memcpy(&buf[2], &power, 2);
-        // Bluetooth SIG spec: resolution is 0.5% (e.g. 50.0% -> 100)
-        buf[4] = (uint8_t)(pedalBalancePercent * 2);
+        // Bluetooth SIG spec: native resolution is 0.5% (0..200, e.g. 50.0% -> 100)
+        buf[4] = (pedalBalanceHalfPercent <= 200) ? pedalBalanceHalfPercent : 200;
         memcpy(&buf[5], &crankRevolutions, 2);
         memcpy(&buf[7], &lastCrankTimestamp, 2);
         cyclingPowerMeasurementCharacteristic.writeValue(buf, sizeof(buf));

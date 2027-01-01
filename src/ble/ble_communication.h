@@ -16,9 +16,11 @@ enum class SensorLocation : uint8_t {
 
 // Cycling Power Feature (0x2A65) 32-bit bitmask flags
 namespace BleCpsFeature {
-    const uint32_t PedalPowerBalanceSupported   = (1UL << 0);
-    const uint32_t CrankRevolutionDataSupported = (1UL << 3);
-    const uint32_t OffsetCompensationSupported  = (1UL << 9);
+    const uint32_t PedalPowerBalanceSupported           = (1UL << 0);
+    const uint32_t CrankRevolutionDataSupported         = (1UL << 3);
+    const uint32_t OffsetCompensationIndicatorSupported = (1UL << 8);
+    const uint32_t OffsetCompensationSupported          = (1UL << 9);
+    const uint32_t DistributedSystemNotSupported        = (1UL << 20); // Bits 20-21 = 0b01: Not for use in a distributed system
 }
 
 // Cycling Power Control Point (0x2A66) OpCodes
@@ -37,14 +39,15 @@ namespace BleCpsControlResponse {
 
 // Cycling Power Measurement (0x2A63) 16-bit bitmask flags
 namespace BleCpsMeasurementFlags {
-    const uint16_t PedalPowerBalancePresent   = (1U << 0);
-    const uint16_t PedalPowerBalanceReference = (1U << 1); // 0 = Unknown, 1 = Left pedal
-    const uint16_t CrankRevolutionDataPresent = (1U << 5);
+    const uint16_t PedalPowerBalancePresent    = (1U << 0);
+    const uint16_t PedalPowerBalanceReference  = (1U << 1);  // 0 = Unknown, 1 = Left pedal
+    const uint16_t CrankRevolutionDataPresent  = (1U << 5);
+    const uint16_t OffsetCompensationIndicator = (1U << 12); // 1 = Offset compensation recommended
 }
 
 void enableBLEAdvertising();
 void updateBleSensorFeatures(bool dualSided, bool leftConnected, bool rightConnected);
-void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRevolutions, uint16_t lastCrankTimestamp, bool hasBalance = false, uint8_t pedalBalancePercent = 50);
+void updateCyclingPowerMeasurementCharacteristic(int16_t power, uint16_t crankRevolutions, uint16_t lastCrankTimestamp, bool hasBalance = false, uint8_t pedalBalanceHalfPercent = 100, bool needsOffsetCompensation = false);
 bool readCyclingPowerControlPointCommand(uint8_t& opCode);
 void sendCyclingPowerControlPointResponse(uint8_t requestOpCode, uint8_t responseValue, bool hasParam = false, int16_t paramValue = 0);
 void updateBatteryLevel(uint8_t batteryLevel);

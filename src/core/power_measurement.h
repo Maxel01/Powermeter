@@ -14,7 +14,8 @@ extern bool leftCrankConnected;
 extern bool rightCrankConnected;
 
 extern bool pedalBalanceAvailable;
-extern uint8_t pedalBalancePercent; // 0 - 100% (Left pedal contribution)
+extern uint8_t pedalBalanceHalfPercent; // 0 - 200 (0.5% steps, Left pedal contribution)
+extern bool needsOffsetCompensation;
 
 void enablePowerMeasurement();
 bool loopPowerMeasurement(uint32_t now);
